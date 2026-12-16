@@ -7,6 +7,8 @@ import 'package:dart_final_project/core/domain/connectivity_service.dart';
 import 'package:dart_final_project/core/domain/pokemon_id.dart';
 import 'package:dart_final_project/features/catalog/domain/catalog_repository.dart';
 import 'package:dart_final_project/features/catalog/domain/catalog_snapshot.dart';
+import 'package:dart_final_project/features/catalog/domain/catalog_sync.dart';
+import 'package:dart_final_project/features/catalog/domain/catalog_sync_trigger.dart';
 import 'package:dart_final_project/features/catalog/domain/pokemon_summary.dart';
 import 'package:dart_final_project/features/catalog/presentation/catalog_page.dart';
 import 'package:dart_final_project/features/catalog/presentation/pokemon_catalog_card.dart';
@@ -16,6 +18,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   _reconnectionTests();
+  _syncTests();
 
   testWidgets('muestra carga hasta que llega el catálogo vacío', (
     tester,
@@ -244,6 +247,37 @@ void _reconnectionTests() {
   });
 }
 
+void _syncTests() {
+  testWidgets('con coordinador, la pantalla delega cada pedido con su motivo', (
+    tester,
+  ) async {
+    var refreshes = 0;
+    final sync = _RecordingSync();
+    final repository = _CatalogRepository(
+      watch: () => Stream.value(_snapshot()),
+      refreshCatalog: () async => refreshes++,
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(home: CatalogPage(repository: repository, sync: sync)),
+    );
+    await tester.pumpAndSettle();
+    expect(sync.triggers, [CatalogSyncTrigger.appStart]);
+
+    // Actualización manual: arrastrar la cuadrícula hacia abajo.
+    await tester.fling(find.text('Venusaur'), const Offset(0, 300), 1000);
+    await tester.pumpAndSettle();
+    expect(sync.triggers.last, CatalogSyncTrigger.manual);
+
+    await tester.tap(find.text('Venusaur'));
+    await tester.pumpAndSettle();
+    expect(sync.triggers.last, CatalogSyncTrigger.detailOpened);
+
+    // La decisión de descargar es del coordinador, no de la pantalla.
+    expect(refreshes, 0);
+  });
+}
+
 CatalogSnapshot _snapshot() => CatalogSnapshot(
   items: [
     PokemonSummary(
@@ -275,4 +309,16 @@ final class _CatalogRepository implements CatalogRepository {
   Future<void> loadNextPage() async {
     await loadPage?.call();
   }
+}
+
+/// Registra los motivos sin descargar nada.
+final class _RecordingSync implements CatalogSync {
+  final triggers = <CatalogSyncTrigger>[];
+
+  @override
+  Future<void> request(CatalogSyncTrigger trigger) async =>
+      triggers.add(trigger);
+
+  @override
+  Future<void> requestQuietly(CatalogSyncTrigger trigger) => request(trigger);
 }
