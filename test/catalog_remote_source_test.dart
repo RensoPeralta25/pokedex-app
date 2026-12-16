@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:dart_final_project/core/data/remote_failure.dart';
 import 'package:dart_final_project/features/catalog/data/remote/poke_api_catalog_source.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -85,9 +86,37 @@ void main() {
         },
       );
 
-      await expectLater(source.fetchPage(), throwsStateError);
+      await expectLater(
+        source.fetchPage(),
+        throwsA(
+          isA<GraphqlResponseException>().having(
+            (error) => error.partial,
+            'partial',
+            isTrue,
+          ),
+        ),
+      );
     },
   );
+
+  test('distingue un error GraphQL sin datos de uno parcial', () async {
+    final source = PokeApiCatalogSource(
+      request: (_, _) async => {
+        'errors': [
+          {'message': 'Campo inexistente'},
+        ],
+      },
+    );
+
+    await expectLater(
+      source.fetchPage(),
+      throwsA(
+        isA<GraphqlResponseException>()
+            .having((error) => error.partial, 'partial', isFalse)
+            .having((error) => error.message, 'message', contains('Campo')),
+      ),
+    );
+  });
 
   test(
     'una página inválida falla sin aparentar que terminó el catálogo',

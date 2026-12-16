@@ -5,6 +5,7 @@ import 'package:dart_final_project/app/pokedex_app.dart';
 import 'package:dart_final_project/core/data/demo_connectivity_service.dart';
 import 'package:dart_final_project/core/domain/connectivity_service.dart';
 import 'package:dart_final_project/core/domain/pokemon_id.dart';
+import 'package:dart_final_project/core/domain/sync_failure.dart';
 import 'package:dart_final_project/features/catalog/domain/catalog_repository.dart';
 import 'package:dart_final_project/features/catalog/domain/catalog_snapshot.dart';
 import 'package:dart_final_project/features/catalog/domain/catalog_sync.dart';
@@ -277,6 +278,23 @@ void _syncTests() {
 
     // La decisión de descargar es del coordinador, no de la pantalla.
     expect(refreshes, 0);
+  });
+
+  testWidgets('explica el tipo de fallo junto al mensaje general', (
+    tester,
+  ) async {
+    final repository = _CatalogRepository(
+      watch: () => Stream.value(CatalogSnapshot(items: [], hasMore: false)),
+      refreshCatalog: () async =>
+          throw const SyncFailure(SyncFailureKind.timeout),
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(home: CatalogPage(repository: repository)),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('No se pudo cargar el catálogo.'), findsOneWidget);
+    expect(find.text('PokéAPI tardó demasiado en responder.'), findsOneWidget);
   });
 }
 

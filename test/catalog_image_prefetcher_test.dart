@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:dart_final_project/core/data/demo_value.dart';
+import 'package:dart_final_project/core/domain/sync_failure.dart';
 import 'package:dart_final_project/features/catalog/data/catalog_image_prefetcher.dart';
 import 'package:dart_final_project/features/catalog/data/local/catalog_local_store.dart';
 import 'package:dart_final_project/features/catalog/data/observable_catalog_repository.dart';
@@ -157,6 +158,9 @@ final class _MemoryStore implements CatalogLocalStore {
     saved += items.length;
     _catalog.update(CatalogSnapshot(items: items, hasMore: false));
   }
+
+  @override
+  Future<void> recordSyncFailure(SyncFailureKind kind) async {}
 
   Future<void> dispose() => _catalog.dispose();
 }
