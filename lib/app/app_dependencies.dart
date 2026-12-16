@@ -8,6 +8,7 @@ import '../core/database/app_database.dart';
 import '../core/domain/connectivity_service.dart';
 import '../core/domain/sync_activity_monitor.dart';
 import '../features/catalog/data/catalog_image_prefetcher.dart';
+import '../features/catalog/data/catalog_sync_coordinator.dart';
 import '../features/catalog/data/demo_catalog_repository.dart';
 import '../features/catalog/data/local/drift_catalog_local_store.dart';
 import '../features/catalog/data/observable_catalog_repository.dart';
@@ -24,23 +25,36 @@ final class AppDependencies {
     required this.favorites,
     required this.connectivity,
     SyncActivityMonitor? syncActivity,
-  }) : syncActivity = syncActivity ?? SyncActivityTracker();
+    CatalogSyncCoordinator? catalogSync,
+  }) : syncActivity = syncActivity ?? SyncActivityTracker() {
+    // Se arma aquí y no en la lista de inicializadores porque necesita el
+    // catálogo y la conectividad ya asignados.
+    this.catalogSync =
+        catalogSync ??
+        CatalogSyncCoordinator(repository: catalog, connectivity: connectivity);
+  }
 
   factory AppDependencies.production() {
     final database = AppDatabase(driftDatabase(name: 'pokedex'));
     final syncActivity = SyncActivityTracker();
+    final catalog = ObservableCatalogRepository(
+      remote: PokeApiCatalogSource(),
+      local: DriftCatalogLocalStore(database),
+      activity: syncActivity,
+      images: CacheImagePrefetcher.forCache(PokedexImageCache.instance),
+    );
+    final connectivity = ApiConnectivityService.forDevice(
+      Uri.https('graphql.pokeapi.co', '/v1beta2'),
+    );
     return AppDependencies(
-      catalog: ObservableCatalogRepository(
-        remote: PokeApiCatalogSource(),
-        local: DriftCatalogLocalStore(database),
-        activity: syncActivity,
-        images: CacheImagePrefetcher.forCache(PokedexImageCache.instance),
-      ),
+      catalog: catalog,
       favorites: DriftFavoritesRepository(database),
-      connectivity: ApiConnectivityService.forDevice(
-        Uri.https('graphql.pokeapi.co', '/v1beta2'),
-      ),
+      connectivity: connectivity,
       syncActivity: syncActivity,
+      catalogSync: CatalogSyncCoordinator(
+        repository: catalog,
+        connectivity: connectivity,
+      ),
     );
   }
 
@@ -54,4 +68,11 @@ final class AppDependencies {
   final FavoritesRepository favorites;
   final ConnectivityService connectivity;
   final SyncActivityMonitor syncActivity;
+
+  /// Dueño de la política de sincronización del catálogo. Hay que llamar a
+  /// [CatalogSyncCoordinator.start] para activar los disparadores automáticos.
+  late final CatalogSyncCoordinator catalogSync;
+
+  /// Libera el coordinador; los demás servicios viven lo que el proceso.
+  Future<void> dispose() => catalogSync.dispose();
 }
