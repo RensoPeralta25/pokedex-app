@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../../core/domain/connectivity_service.dart';
+import '../../../core/domain/sync_failure.dart';
 import '../../pokemon_detail/presentation/pokemon_detail_page.dart';
 import '../domain/catalog_repository.dart';
 import '../domain/catalog_snapshot.dart';
@@ -38,6 +39,10 @@ class _CatalogPageState extends State<CatalogPage> {
   bool _loadingNextPage = false;
   bool _nextPageFailed = false;
   bool _refreshFailed = false;
+
+  /// Explicación del último fallo, según su tipo (RNF-RES-05).
+  String? _refreshFailureDetail;
+  String? _nextPageFailureDetail;
   int _repositoryVersion = 0;
   int _imageGeneration = 0;
 
@@ -113,6 +118,7 @@ class _CatalogPageState extends State<CatalogPage> {
     setState(() {
       _refreshing = true;
       _refreshFailed = false;
+      _refreshFailureDetail = null;
     });
 
     try {
@@ -128,10 +134,11 @@ class _CatalogPageState extends State<CatalogPage> {
         _refreshing = false;
         _nextPageFailed = false;
       });
-    } catch (_) {
+    } catch (error) {
       if (!mounted || version != _repositoryVersion) return;
       setState(() {
         _refreshFailed = true;
+        _refreshFailureDetail = _describeFailure(error);
         _refreshing = false;
       });
     }
@@ -143,13 +150,15 @@ class _CatalogPageState extends State<CatalogPage> {
     setState(() {
       _loadingNextPage = true;
       _nextPageFailed = false;
+      _nextPageFailureDetail = null;
     });
 
     try {
       await widget.repository.loadNextPage();
-    } catch (_) {
+    } catch (error) {
       if (mounted && version == _repositoryVersion) {
         _nextPageFailed = true;
+        _nextPageFailureDetail = _describeFailure(error);
       }
     } finally {
       if (mounted && version == _repositoryVersion) {
@@ -197,6 +206,7 @@ class _CatalogPageState extends State<CatalogPage> {
             return _CatalogMessage(
               icon: Icons.cloud_off_outlined,
               message: 'No se pudo cargar el catálogo.',
+              detail: _refreshFailureDetail,
               action: FilledButton.icon(
                 onPressed: () => _refresh(resubscribe: true),
                 icon: const Icon(Icons.refresh),
@@ -258,6 +268,7 @@ class _CatalogPageState extends State<CatalogPage> {
                   if (_refreshFailed)
                     _CatalogFooter(
                       message: 'No se pudo actualizar el catálogo.',
+                      detail: _refreshFailureDetail,
                       action: TextButton(
                         onPressed: _loadingNextPage ? null : _refresh,
                         child: const Text('Reintentar actualización'),
@@ -274,6 +285,7 @@ class _CatalogPageState extends State<CatalogPage> {
                       message: _nextPageFailed
                           ? 'No se pudo cargar la siguiente página.'
                           : null,
+                      detail: _nextPageFailed ? _nextPageFailureDetail : null,
                       action: FilledButton.tonal(
                         onPressed: _refreshing ? null : _loadNextPage,
                         child: Text(
@@ -295,11 +307,13 @@ class _CatalogMessage extends StatelessWidget {
   const _CatalogMessage({
     required this.icon,
     required this.message,
+    this.detail,
     this.action,
   });
 
   final IconData icon;
   final String message;
+  final String? detail;
   final Widget? action;
 
   @override
@@ -312,6 +326,14 @@ class _CatalogMessage extends StatelessWidget {
           Icon(icon, size: 40, color: Theme.of(context).colorScheme.primary),
           const SizedBox(height: 12),
           Text(message, textAlign: TextAlign.center),
+          if (detail case final text?) ...[
+            const SizedBox(height: 4),
+            Text(
+              text,
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ],
           if (action case final button?) ...[
             const SizedBox(height: 16),
             button,
@@ -323,10 +345,11 @@ class _CatalogMessage extends StatelessWidget {
 }
 
 class _CatalogFooter extends StatelessWidget {
-  const _CatalogFooter({required this.action, this.message});
+  const _CatalogFooter({required this.action, this.message, this.detail});
 
   final Widget action;
   final String? message;
+  final String? detail;
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -338,8 +361,33 @@ class _CatalogFooter extends StatelessWidget {
       runSpacing: 4,
       children: [
         if (message case final text?) Text(text, textAlign: TextAlign.center),
+        if (detail case final text?)
+          Text(
+            text,
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
         action,
       ],
     ),
   );
 }
+
+/// Texto para el usuario según el tipo de fallo. Null si no es un fallo de
+/// sincronización conocido: basta con el mensaje general.
+String? _describeFailure(Object error) => switch (error) {
+  SyncFailure(kind: SyncFailureKind.noConnection) =>
+    'No hay conexión a Internet.',
+  SyncFailure(kind: SyncFailureKind.timeout) =>
+    'PokéAPI tardó demasiado en responder.',
+  SyncFailure(kind: SyncFailureKind.serviceUnavailable) =>
+    'PokéAPI no está disponible en este momento.',
+  SyncFailure(kind: SyncFailureKind.rateLimited) =>
+    'Demasiadas solicitudes a PokéAPI; espera un momento.',
+  SyncFailure(kind: SyncFailureKind.graphql) => 'PokéAPI rechazó la consulta.',
+  SyncFailure(kind: SyncFailureKind.partialResponse) =>
+    'PokéAPI devolvió datos incompletos; no se guardaron.',
+  SyncFailure(kind: SyncFailureKind.invalidResponse) =>
+    'La respuesta de PokéAPI no es válida.',
+  _ => null,
+};
