@@ -259,7 +259,9 @@ void _syncTests() {
     );
 
     await tester.pumpWidget(
-      MaterialApp(home: CatalogPage(repository: repository, sync: sync)),
+      MaterialApp(
+        home: CatalogPage(repository: repository, sync: sync),
+      ),
     );
     await tester.pumpAndSettle();
     expect(sync.triggers, [CatalogSyncTrigger.appStart]);

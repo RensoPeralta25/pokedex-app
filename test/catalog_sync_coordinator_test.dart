@@ -214,14 +214,13 @@ Future<void> _settle() => Future<void>.delayed(Duration.zero);
 final class _FakeCatalogRepository implements CatalogRepository {
   _FakeCatalogRepository({
     required DateTime? lastUpdated,
-    required DateTime Function() clock,
-  }) : _clock = clock,
-       _catalog = DemoValue(
+    required this.clock,
+  }) : _catalog = DemoValue(
          CatalogSnapshot(items: [], hasMore: false, lastUpdated: lastUpdated),
        );
 
   final DemoValue<CatalogSnapshot> _catalog;
-  final DateTime Function() _clock;
+  final DateTime Function() clock;
   int refreshes = 0;
 
   /// Si existe, la descarga espera a que se complete.
@@ -239,7 +238,7 @@ final class _FakeCatalogRepository implements CatalogRepository {
     await gate?.future;
     if (failure case final error?) throw error;
     _catalog.update(
-      CatalogSnapshot(items: [], hasMore: false, lastUpdated: _clock()),
+      CatalogSnapshot(items: [], hasMore: false, lastUpdated: clock()),
     );
   }
 
