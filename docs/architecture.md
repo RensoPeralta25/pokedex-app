@@ -131,3 +131,33 @@ La fuente rechaza respuestas con errores GraphQL, incluso si incluyen datos
 parciales. KAN-10 conectará esta fuente con la persistencia y el repositorio
 observable. La fuente remota se puede comprobar con respuestas de prueba
 inyectadas mediante el constructor.
+
+## KAN-17 / PKD-11 — Coordinación de la sincronización
+
+`CatalogSyncCoordinator` decide *cuándo* se sincroniza el catálogo y delega en
+`CatalogRepository.refresh()`, que ya resuelve el *cómo*. Vive en
+`features/catalog/data/` porque administra temporizadores y suscripciones, como
+`ApiConnectivityService`; recibe el repositorio y `ConnectivityService` por
+constructor y no conoce la red ni la base de datos.
+
+Seis disparadores piden la sincronización: arranque, reconexión, revisión
+periódica, regreso del segundo plano, apertura del detalle y petición del
+usuario. Los dos últimos nacen de un gesto; arranque, reconexión y revisión
+periódica los activa `start()` desde `main()`, y el regreso del segundo plano lo
+detecta un `AppLifecycleListener` en `AppShell`. La vigencia de
+los datos locales es de 15 minutos y se mide contra
+`sync_metadata.last_success_at`, de modo que persiste entre ejecuciones;
+`reconnect` y `manual` la ignoran. Las solicitudes que coinciden con una
+descarga en curso comparten ese trabajo en lugar de encolar otro, así que no se
+duplica la sincronización de un recurso.
+
+`CatalogPage` deja de decidir y pasa a pedir a través del contrato de dominio
+`CatalogSync`, sin conocer la clase concreta: el arrastre hacia abajo y el botón
+de reintento envían `manual`, y abrir el detalle envía `detailOpened`. Cuando no
+recibe coordinador conserva su camino propio —actualizarse al montarse y al
+reconectar—, por lo que sigue siendo utilizable y comprobable de forma aislada.
+
+Los acuerdos completos, con la tabla de disparadores, las cifras de vigencia y
+frecuencia, el reparto entre carga inicial y descarga bajo demanda y los límites
+conocidos, están en
+[ADR-0003](adr/0003-sincronizacion-del-catalogo.md).
