@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import '../../../../core/data/remote_failure.dart';
+
 typedef CatalogGraphqlRequest = Future<Map<String, dynamic>> Function(
   String query,
   Map<String, Object> variables,
@@ -47,8 +49,10 @@ final class PokeApiGraphqlClient {
 
     final response = await request.close();
     if (response.statusCode != HttpStatus.ok) {
-      throw HttpException(
-        'PokéAPI respondió HTTP ${response.statusCode}',
+      // El código decide si el fallo es transitorio (5xx, 429) o no.
+      throw RemoteHttpException(
+        response.statusCode,
+        retryAfter: _retryAfter(response),
         uri: endpoint,
       );
     }
@@ -60,5 +64,13 @@ final class PokeApiGraphqlClient {
       );
     }
     return decoded;
+  }
+
+  /// Solo se admite `Retry-After` en segundos, que es lo que envían los
+  /// limitadores de tasa habituales; una fecha HTTP se ignora.
+  static Duration? _retryAfter(HttpClientResponse response) {
+    final value = response.headers.value(HttpHeaders.retryAfterHeader);
+    final seconds = value == null ? null : int.tryParse(value.trim());
+    return seconds == null || seconds < 0 ? null : Duration(seconds: seconds);
   }
 }

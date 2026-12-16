@@ -18,6 +18,11 @@ class SyncMetadataTable extends Table {
   Set<Column> get primaryKey => {resourceKey};
 }
 
+/// Valores de `sync_metadata.status` (PS-09, PS-10).
 abstract final class SyncStatus {
   static const success = 'success';
+
+  /// Último intento fallido, con el tipo de fallo: `failed:timeout`. Una
+  /// descarga exitosa posterior lo reemplaza por [success].
+  static String failed(String kind) => 'failed:$kind';
 }

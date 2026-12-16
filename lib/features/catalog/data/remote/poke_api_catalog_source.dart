@@ -1,3 +1,4 @@
+import '../../../../core/data/remote_failure.dart';
 import '../../domain/pokemon_summary.dart';
 import 'poke_api_graphql_client.dart';
 import 'pokemon_catalog_dto.dart';
@@ -59,15 +60,18 @@ query CatalogPage($limit: Int!, $offset: Int!) {
     if (errors != null && errors is! List) {
       throw const FormatException('Campo errors inválido en GraphQL');
     }
+    final data = response['data'];
     if (errors is List && errors.isNotEmpty) {
       final first = errors.first;
       final message = first is Map ? first['message'] : null;
-      throw StateError(
+      // Con datos es una respuesta parcial: se descarta completa para no
+      // guardar una página a medias.
+      throw GraphqlResponseException(
         message is String ? 'PokéAPI: $message' : 'Error de GraphQL en PokéAPI',
+        partial: data != null,
       );
     }
 
-    final data = response['data'];
     final rows = data is Map<String, dynamic> ? data['pokemon'] : null;
     if (rows is! List || rows.length > pageSize + 1) {
       throw const FormatException('Página de Pokémon inválida');

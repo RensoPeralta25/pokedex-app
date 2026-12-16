@@ -1,3 +1,4 @@
+import '../../../../core/domain/sync_failure.dart';
 import '../../domain/catalog_snapshot.dart';
 import '../../domain/pokemon_summary.dart';
 
@@ -18,4 +19,9 @@ abstract interface class CatalogLocalStore {
     required int? nextOffset,
     required DateTime updatedAt,
   });
+
+  /// Registra el tipo del último fallo de sincronización. No toca registros,
+  /// fecha de última sincronización ni desplazamiento: la vista anterior sigue
+  /// siendo válida.
+  Future<void> recordSyncFailure(SyncFailureKind kind);
 }
