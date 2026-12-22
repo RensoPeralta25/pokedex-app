@@ -260,7 +260,9 @@ favorites                          sync_metadata
 pokemon_id PK (sin FK)             resource_key PK ('catalog')
 created_at (UTC)                   last_success_at (UTC)
                                    next_offset (>= 0 o NULL)
-                                   status
+preferences                        status
+key PK
+value
 ```
 
 | Tabla | Para qué | Archivo |
@@ -269,6 +271,7 @@ created_at (UTC)                   last_success_at (UTC)
 | `types` | Tipos conocidos (clave natural: nombre) | mismo archivo |
 | `pokemon_types` | Relación Pokémon–tipo; `slot` conserva el orden de PokéAPI | mismo archivo |
 | `favorites` | Favoritos del usuario | [favorites_table.dart](lib/features/favorites/data/local/favorites_table.dart) |
+| `preferences` | Preferencias del usuario por clave | [preferences_table.dart](lib/core/database/preferences_table.dart) |
 | `sync_metadata` | Última actualización exitosa y siguiente página por recurso | [sync_metadata_table.dart](lib/core/database/sync_metadata_table.dart) |
 
 **Índices (RNF-REN-02)**
@@ -306,6 +309,7 @@ La búsqueda es por parte del nombre (`LIKE '%texto%'`), que no puede usar un
 |---|---|
 | 1 | Catálogo, favoritos y metadatos |
 | 2 | `generation`, `base_stat_total` y sus índices (KAN-28) |
+| 3 | `preferences` (KAN-29) |
 
 Las pruebas migran desde cada versión anterior y comprueban que una base v1 con
 datos los conserva. Cada versión publicada se exporta a
@@ -345,6 +349,11 @@ resuelve en SQLite, así que todo se combina y funciona sin conexión.
 «Descargar todo» trae los datos en lotes de 100 (unos 7 s en la prueba) y
 precarga solo los sprites: el arte de todos pesa más de 100 MB. Si se
 interrumpe, continúa donde quedó.
+
+**Entre sesiones (RF-FIL-04).** Cada cambio se guarda en `preferences`
+(`catalog_query`) y se restaura al abrir, incluso sin conexión. «Restablecer»
+vuelve a la vista inicial. Si la preferencia no se puede leer, se usa la
+inicial. La sincronización no escribe en esta tabla.
 
 ## Gestión de conectividad
 
@@ -442,6 +451,7 @@ Estado actual: análisis sin problemas y **59 pruebas** en verde.
 | Pantalla del catálogo e imágenes | [catalog_page_test.dart](test/catalog_page_test.dart), [catalog_image_prefetcher_test.dart](test/catalog_image_prefetcher_test.dart) |
 | Restauración (PA-13, PA-16) | [catalog_restore_test.dart](test/data/local/catalog_restore_test.dart) |
 | Búsqueda, filtros y orden | [catalog_query_test.dart](test/data/local/catalog_query_test.dart) (SQL e índices), [catalog_search_test.dart](test/catalog_search_test.dart) (pantalla) |
+| Preferencias de exploración | [exploration_preferences_test.dart](test/exploration_preferences_test.dart) |
 | Política de sincronización | [catalog_sync_coordinator_test.dart](test/catalog_sync_coordinator_test.dart) (vigencia, reconexión, periódica, sin conexión, peticiones simultáneas, fallos y reintentos con backoff) |
 | Errores y reintentos | [remote_failure_test.dart](test/core/remote_failure_test.dart) (clasificación de fallos), [retry_policy_test.dart](test/core/retry_policy_test.dart) (esperas y máximo de intentos) |
 
@@ -509,3 +519,4 @@ reconocer y evitar malas prácticas en el código. También la utilizamos para l
 | KAN-20 / PKD-14 | Indicador con procedencia de los datos separada de la conexión, tiempo mínimo de «Sincronizando…», comprobación inmediata tras un fallo y dirección de PokéAPI configurable |
 | KAN-19 / PKD-13 | Comparación por campos con PokéAPI y restauración al iniciar, reconectar, abrir un detalle y cada 15 min; consulta 49 veces más liviana; `tool/db_inspector.sh` |
 | KAN-28 / PKD-22 | Búsqueda con espera de 400 ms, filtros por tipo y generación, orden por número, nombre o total, aviso de catálogo parcial con «Descargar todo»; esquema 2 |
+| KAN-29 / PKD-23 | Búsqueda, filtros y orden restaurados tras el cierre completo; esquema 3 |
