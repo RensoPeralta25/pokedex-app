@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import 'app/app_dependencies.dart';
@@ -8,5 +10,6 @@ void main() {
   // Arranca los disparadores automáticos antes de la primera pantalla: la
   // descarga inicial no espera a que el catálogo se construya.
   dependencies.catalogSync.start();
+  unawaited(dependencies.theme.restore());
   runApp(PokedexApp(dependencies: dependencies));
 }
