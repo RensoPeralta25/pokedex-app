@@ -2,7 +2,10 @@ import 'dart:math';
 
 import 'package:dart_final_project/core/data/memory_preferences_store.dart';
 import 'package:dart_final_project/core/domain/pokemon_id.dart';
+import 'package:dart_final_project/features/trivia/data/demo_trivia_progress_repository.dart';
 import 'package:dart_final_project/features/trivia/domain/trivia_pokemon.dart';
+import 'package:dart_final_project/features/trivia/domain/trivia_progress.dart';
+import 'package:dart_final_project/features/trivia/domain/trivia_result.dart';
 import 'package:dart_final_project/features/trivia/presentation/trivia_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -10,11 +13,13 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   late _Source source;
   late MemoryPreferencesStore preferences;
+  late TriviaProgressRepository progress;
   late bool openedCatalog;
 
   setUp(() {
     source = _Source(20);
     preferences = MemoryPreferencesStore();
+    progress = DemoTriviaProgressRepository();
     openedCatalog = false;
   });
 
@@ -23,6 +28,7 @@ void main() {
       MaterialApp(
         home: TriviaPage(
           source: source,
+          progress: progress,
           preferences: preferences,
           active: active,
           onOpenCatalog: () => openedCatalog = true,
@@ -72,9 +78,74 @@ void main() {
 
     expect(find.text('1750 puntos'), findsOneWidget);
     expect(find.text('Acertaste 10 de 10'), findsOneWidget);
+    expect(find.text('¡Nuevo récord!'), findsOneWidget);
+    expect(find.text('Vista perfecta'), findsOneWidget);
+    expect(find.text('Veterano'), findsNothing);
     await tapText(tester, 'Jugar otra vez');
     expect(find.text('Pregunta 1 de 10'), findsOneWidget);
     expect(find.text('Puntos: 0'), findsOneWidget);
+  });
+
+  testWidgets('guarda la partida al responder la última pregunta', (
+    tester,
+  ) async {
+    await pumpTrivia(tester);
+    await tapText(tester, 'Jugar');
+    final saved = (progress as DemoTriviaProgressRepository).results;
+    for (var i = 1; i <= 10; i++) {
+      expect(saved, isEmpty);
+      await tapText(tester, answerName(tester));
+      if (i < 10) await tapText(tester, 'Siguiente');
+    }
+    // Aún no se pulsa «Ver resultado».
+    expect(saved.single.score, 1750);
+  });
+
+  testWidgets('avisa si la partida no se pudo guardar', (tester) async {
+    progress = _FailingProgress();
+    await pumpTrivia(tester);
+    await tapText(tester, 'Jugar');
+    for (var i = 1; i <= 10; i++) {
+      await tapText(tester, answerName(tester));
+      await tapText(tester, i == 10 ? 'Ver resultado' : 'Siguiente');
+    }
+    expect(find.text('1750 puntos'), findsOneWidget);
+    expect(find.text('No se pudo guardar esta partida.'), findsOneWidget);
+  });
+
+  testWidgets('muestra ranking y logros, también en inglés', (tester) async {
+    await progress.saveResult(
+      TriviaResult(
+        playedAt: DateTime(2026, 12, 22),
+        score: 450,
+        answers: [
+          TriviaAnswer(pokemonId: PokemonId(1), selectedId: PokemonId(1)),
+          TriviaAnswer(pokemonId: PokemonId(2)),
+        ],
+      ),
+    );
+    tester.view.physicalSize = const Size(800, 2000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await pumpTrivia(tester);
+    await tester.tap(find.byTooltip('Ranking y logros'));
+    await tester.pumpAndSettle();
+    expect(find.text('450 puntos'), findsOneWidget);
+    expect(find.text('1 de 2 aciertos · 22/12/2026'), findsOneWidget);
+    expect(find.textContaining('Conseguido el 22/12/2026'), findsOneWidget);
+    expect(find.textContaining('Avance: 450 de 1000'), findsOneWidget);
+    expect(find.byIcon(Icons.lock), findsNWidgets(5));
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Idioma de la trivia'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('English'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Ranking and achievements'));
+    await tester.pumpAndSettle();
+    expect(find.text('Pokémon professor'), findsOneWidget);
+    expect(find.text('Best games'), findsOneWidget);
   });
 
   testWidgets('al agotarse el tiempo cierra la pregunta y revela el nombre', (
@@ -194,6 +265,11 @@ void main() {
     await tapText(tester, 'Siguiente');
     expect(tester.takeException(), isNull);
   });
+}
+
+final class _FailingProgress extends Fake implements TriviaProgressRepository {
+  @override
+  Stream<TriviaProgress> watchProgress() => Stream.error(StateError('disco'));
 }
 
 final class _Source implements TriviaPokemonSource {

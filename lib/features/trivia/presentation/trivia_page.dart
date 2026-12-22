@@ -5,7 +5,9 @@ import 'package:flutter/material.dart';
 
 import '../../../core/domain/preferences_store.dart';
 import '../domain/trivia_pokemon.dart';
+import '../domain/trivia_progress.dart';
 import 'trivia_controller.dart';
+import 'trivia_progress_page.dart';
 import 'trivia_question_view.dart';
 import 'trivia_strings.dart';
 
@@ -13,6 +15,7 @@ class TriviaPage extends StatefulWidget {
   const TriviaPage({
     super.key,
     required this.source,
+    required this.progress,
     required this.preferences,
     this.active = true,
     this.onOpenCatalog,
@@ -21,6 +24,7 @@ class TriviaPage extends StatefulWidget {
   });
 
   final TriviaPokemonSource source;
+  final TriviaProgressRepository progress;
   final PreferencesStore preferences;
 
   /// Falso cuando otra pestaña está a la vista: la partida queda en pausa.
@@ -48,6 +52,7 @@ class _TriviaPageState extends State<TriviaPage> {
     super.initState();
     _controller = TriviaController(
       source: widget.source,
+      progress: widget.progress,
       random: widget.random,
       now: widget.now,
     );
@@ -112,6 +117,13 @@ class _TriviaPageState extends State<TriviaPage> {
     );
   }
 
+  void _openProgress(TriviaStrings strings) => Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) =>
+          TriviaProgressPage(repository: widget.progress, strings: strings),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     final strings = TriviaStrings.of(_language);
@@ -127,6 +139,12 @@ class _TriviaPageState extends State<TriviaPage> {
                 tooltip: strings.quit,
                 icon: const Icon(Icons.close),
                 onPressed: _controller.close,
+              )
+            else
+              IconButton(
+                tooltip: strings.progressTitle,
+                icon: const Icon(Icons.leaderboard_outlined),
+                onPressed: () => _openProgress(strings),
               ),
             PopupMenuButton<TriviaLanguage>(
               tooltip: strings.language,
@@ -188,6 +206,7 @@ class _TriviaPageState extends State<TriviaPage> {
           ),
           action: strings.playAgain,
           onAction: _controller.start,
+          extra: _ResultExtras(controller: _controller, strings: strings),
         ),
       };
 }
@@ -199,6 +218,7 @@ class _TriviaMessage extends StatelessWidget {
     required this.action,
     required this.onAction,
     this.detail,
+    this.extra,
   });
 
   final IconData icon;
@@ -206,6 +226,7 @@ class _TriviaMessage extends StatelessWidget {
   final String? detail;
   final String action;
   final VoidCallback? onAction;
+  final Widget? extra;
 
   @override
   Widget build(BuildContext context) {
@@ -227,11 +248,54 @@ class _TriviaMessage extends StatelessWidget {
               const SizedBox(height: 12),
               Text(text, textAlign: TextAlign.center),
             ],
+            ?extra,
             const SizedBox(height: 24),
             FilledButton(onPressed: onAction, child: Text(action)),
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Récord y logros de la partida que acaba de terminar.
+class _ResultExtras extends StatelessWidget {
+  const _ResultExtras({required this.controller, required this.strings});
+
+  final TriviaController controller;
+  final TriviaStrings strings;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final achievements = controller.newAchievements;
+    return Column(
+      children: [
+        if (controller.isRecord)
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: Text(strings.newRecord, style: theme.textTheme.titleMedium),
+          ),
+        if (controller.saveFailed)
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: Text(
+              strings.saveFailed,
+              style: TextStyle(color: theme.colorScheme.error),
+            ),
+          ),
+        if (achievements.isNotEmpty) ...[
+          const SizedBox(height: 16),
+          Text(strings.newAchievements, style: theme.textTheme.titleMedium),
+          for (final achievement in achievements)
+            AchievementTile(
+              achievement: achievement,
+              progress: achievement.target,
+              unlockedAt: controller.result!.playedAt,
+              strings: strings,
+            ),
+        ],
+      ],
     );
   }
 }

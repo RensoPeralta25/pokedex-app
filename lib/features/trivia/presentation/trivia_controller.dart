@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import '../../../core/domain/pokemon_id.dart';
 import '../domain/trivia_game.dart';
 import '../domain/trivia_pokemon.dart';
+import '../domain/trivia_progress.dart';
 import '../domain/trivia_result.dart';
 import '../domain/trivia_rules.dart';
 
@@ -30,6 +31,7 @@ enum TriviaPhase {
 class TriviaController extends ChangeNotifier {
   TriviaController({
     required this.source,
+    required this.progress,
     this.rules = const TriviaRules(),
     this.random,
     DateTime Function()? now,
@@ -38,6 +40,7 @@ class TriviaController extends ChangeNotifier {
   static const _tick = Duration(milliseconds: 200);
 
   final TriviaPokemonSource source;
+  final TriviaProgressRepository progress;
   final TriviaRules rules;
   final Random? random;
   final DateTime Function() _now;
@@ -46,6 +49,9 @@ class TriviaController extends ChangeNotifier {
   List<TriviaPokemon> _pool = const [];
   TriviaGame? _game;
   TriviaResult? _result;
+  List<TriviaAchievement> _newAchievements = const [];
+  bool _isRecord = false;
+  bool _saveFailed = false;
 
   Timer? _timer;
   DateTime? _runningSince;
@@ -59,6 +65,13 @@ class TriviaController extends ChangeNotifier {
   int get available => _pool.length;
   TriviaGame? get game => _game;
   TriviaResult? get result => _result;
+
+  /// Logros que desbloqueó la última partida.
+  List<TriviaAchievement> get newAchievements => _newAchievements;
+
+  /// La última partida superó la mejor puntuación anterior.
+  bool get isRecord => _isRecord;
+  bool get saveFailed => _saveFailed;
 
   Duration get elapsed => switch (_runningSince) {
     null => _accumulated,
@@ -89,6 +102,9 @@ class TriviaController extends ChangeNotifier {
 
   void start() {
     _result = null;
+    _newAchievements = const [];
+    _isRecord = false;
+    _saveFailed = false;
     _game = TriviaGame(pool: _pool, rules: rules, random: random);
     _ask();
   }
@@ -107,7 +123,6 @@ class TriviaController extends ChangeNotifier {
       _ask();
       return;
     }
-    _result = game.result(playedAt: _now());
     _setPhase(TriviaPhase.finished);
   }
 
@@ -140,7 +155,25 @@ class TriviaController extends ChangeNotifier {
 
   void _reveal() {
     _stopClock();
+    // Se guarda al responder la última, no al ver el resultado: cerrar la app
+    // en ese momento no pierde la partida.
+    if (_game!.isFinished) unawaited(_save(_game!));
     _setPhase(TriviaPhase.revealed);
+  }
+
+  Future<void> _save(TriviaGame game) async {
+    final result = _result = game.result(playedAt: _now());
+    try {
+      final best = (await progress.watchProgress().first).stats.bestScore;
+      final achievements = await progress.saveResult(result);
+      if (_disposed || _result != result) return;
+      _isRecord = result.score > best;
+      _newAchievements = achievements;
+    } on Object {
+      if (_disposed || _result != result) return;
+      _saveFailed = true;
+    }
+    notifyListeners();
   }
 
   void _startClock() {

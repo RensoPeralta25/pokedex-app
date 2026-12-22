@@ -26,8 +26,11 @@ import '../features/catalog/domain/exploration_preferences.dart';
 import '../features/favorites/data/demo_favorites_repository.dart';
 import '../features/favorites/data/local/drift_favorites_repository.dart';
 import '../features/favorites/domain/favorites_repository.dart';
+import '../features/trivia/data/demo_trivia_progress_repository.dart';
+import '../features/trivia/data/local/drift_trivia_progress_repository.dart';
 import '../features/trivia/data/local_trivia_source.dart';
 import '../features/trivia/domain/trivia_pokemon.dart';
+import '../features/trivia/domain/trivia_progress.dart';
 
 /// Punto de composición: las pantallas reciben contratos, no crean servicios.
 final class AppDependencies {
@@ -38,12 +41,14 @@ final class AppDependencies {
     SyncActivityMonitor? syncActivity,
     PreferencesStore? preferences,
     TriviaPokemonSource? trivia,
+    TriviaProgressRepository? triviaProgress,
     CatalogSyncCoordinator? catalogSync,
   }) : syncActivity = syncActivity ?? SyncActivityTracker(),
        preferences = preferences ?? MemoryPreferencesStore(),
        trivia =
            trivia ??
-           LocalTriviaSource(catalog: catalog, isCached: (_) async => true) {
+           LocalTriviaSource(catalog: catalog, isCached: (_) async => true),
+       triviaProgress = triviaProgress ?? DemoTriviaProgressRepository() {
     // Se arma aquí y no en la lista de inicializadores porque necesita el
     // catálogo y la conectividad ya asignados.
     this.catalogSync =
@@ -75,6 +80,7 @@ final class AppDependencies {
         catalog: catalog,
         cache: PokedexImageCache.instance,
       ),
+      triviaProgress: DriftTriviaProgressRepository(database),
       catalogSync: CatalogSyncCoordinator(
         repository: catalog,
         connectivity: connectivity,
@@ -94,6 +100,7 @@ final class AppDependencies {
   final SyncActivityMonitor syncActivity;
   final PreferencesStore preferences;
   final TriviaPokemonSource trivia;
+  final TriviaProgressRepository triviaProgress;
 
   /// Búsqueda, filtros y orden del catálogo entre sesiones.
   late final ExplorationPreferences exploration = StoredExplorationPreferences(
