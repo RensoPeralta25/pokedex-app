@@ -155,9 +155,8 @@ void main() {
   );
 }
 
-Matcher _throwsFailure(SyncFailureKind kind) => throwsA(
-  isA<SyncFailure>().having((failure) => failure.kind, 'kind', kind),
-);
+Matcher _throwsFailure(SyncFailureKind kind) =>
+    throwsA(isA<SyncFailure>().having((failure) => failure.kind, 'kind', kind));
 
 Map<String, dynamic> _response(List<Map<String, Object>> rows) => {
   'data': {'pokemon': rows},

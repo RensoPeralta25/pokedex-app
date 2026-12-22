@@ -329,12 +329,10 @@ Future<void> _settle() => Future<void>.delayed(Duration.zero);
 /// Repositorio en memoria que, como el real, publica la fecha de la última
 /// descarga exitosa en `lastUpdated`.
 final class _FakeCatalogRepository implements CatalogRepository {
-  _FakeCatalogRepository({
-    required DateTime? lastUpdated,
-    required this.clock,
-  }) : _catalog = DemoValue(
-         CatalogSnapshot(items: [], hasMore: false, lastUpdated: lastUpdated),
-       );
+  _FakeCatalogRepository({required DateTime? lastUpdated, required this.clock})
+    : _catalog = DemoValue(
+        CatalogSnapshot(items: [], hasMore: false, lastUpdated: lastUpdated),
+      );
 
   final DemoValue<CatalogSnapshot> _catalog;
   final DateTime Function() clock;

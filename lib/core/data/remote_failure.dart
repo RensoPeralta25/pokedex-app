@@ -92,9 +92,5 @@ SyncFailure toSyncFailure(Object error) => switch (error) {
     message: message,
     cause: error,
   ),
-  _ => SyncFailure(
-    SyncFailureKind.unexpected,
-    message: '$error',
-    cause: error,
-  ),
+  _ => SyncFailure(SyncFailureKind.unexpected, message: '$error', cause: error),
 };
