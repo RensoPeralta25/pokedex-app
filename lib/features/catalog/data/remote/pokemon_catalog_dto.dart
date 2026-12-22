@@ -8,12 +8,16 @@ final class PokemonCatalogDto {
       name = _nonEmptyString(json['name'], 'name'),
       nationalNumber = _positiveInt(json['nationalNumber'], 'nationalNumber'),
       types = _parseTypes(json['types']),
+      generation = _parseGeneration(json['species']),
+      baseStatTotal = _parseStatTotal(json['stats']),
       _sprites = _parseSprites(json['sprites']);
 
   final int id;
   final String name;
   final int nationalNumber;
   final List<String> types;
+  final int? generation;
+  final int? baseStatTotal;
   final Map<String, dynamic> _sprites;
 
   PokemonSummary toDomain() => PokemonSummary(
@@ -21,6 +25,8 @@ final class PokemonCatalogDto {
     name: name,
     nationalNumber: nationalNumber,
     types: types,
+    generation: generation,
+    baseStatTotal: baseStatTotal,
     artworkUrl: _imageUri(_sprites['artwork']),
     spriteUrl: _imageUri(_sprites['sprite']),
   );
@@ -50,6 +56,30 @@ final class PokemonCatalogDto {
         else
           throw const FormatException('Tipo de Pokémon inválido'),
     ];
+  }
+
+  static int? _parseGeneration(Object? value) => switch (value) {
+    null => null,
+    {'generation_id': null} => null,
+    {'generation_id': final Object id} => _positiveInt(id, 'generation_id'),
+    _ => throw const FormatException('Especie de Pokémon inválida'),
+  };
+
+  static int? _parseStatTotal(Object? value) {
+    if (value == null) return null;
+    if (value is! List) {
+      throw const FormatException('Las estadísticas deben ser una lista');
+    }
+    if (value.isEmpty) return null;
+    var total = 0;
+    for (final entry in value) {
+      if (entry case {'base_stat': final int stat} when stat >= 0) {
+        total += stat;
+      } else {
+        throw const FormatException('Estadística de Pokémon inválida');
+      }
+    }
+    return total;
   }
 
   static Map<String, dynamic> _parseSprites(Object? value) {

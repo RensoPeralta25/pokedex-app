@@ -9,6 +9,8 @@ final class PokemonSummary {
     List<String> types = const [],
     this.artworkUrl,
     this.spriteUrl,
+    this.generation,
+    this.baseStatTotal,
   }) : types = List.unmodifiable(types);
 
   final PokemonId id;
@@ -17,4 +19,10 @@ final class PokemonSummary {
   final List<String> types;
   final Uri? artworkUrl;
   final Uri? spriteUrl;
+
+  /// Generación de la especie (1 a 9); null si aún no se descargó.
+  final int? generation;
+
+  /// Suma de las seis estadísticas base; null si aún no se descargó.
+  final int? baseStatTotal;
 }

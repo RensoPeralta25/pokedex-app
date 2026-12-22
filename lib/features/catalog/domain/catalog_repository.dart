@@ -1,11 +1,15 @@
 import '../../../core/domain/pokemon_id.dart';
+import 'catalog_query.dart';
 import 'catalog_snapshot.dart';
 import 'pokemon_summary.dart';
 
 abstract interface class CatalogRepository {
   /// Cada suscriptor recibe la vista actual y sus cambios posteriores.
   /// La implementación real leerá desde persistencia local.
-  Stream<CatalogSnapshot> watchCatalog();
+  /// [query] se resuelve sobre los datos locales, así que funciona sin red.
+  Stream<CatalogSnapshot> watchCatalog([
+    CatalogQuery query = const CatalogQuery(),
+  ]);
 
   /// Emite un Pokémon guardado y sus cambios; null si no está en la base.
   Stream<PokemonSummary?> watchPokemon(PokemonId id);
@@ -21,4 +25,8 @@ abstract interface class CatalogRepository {
   /// Agrega la siguiente página sin duplicar IDs. Sin efecto si no hay más.
   /// Los fallos se comunican por el Future; no invalidan la vista anterior.
   Future<void> loadNextPage();
+
+  /// Descarga lo que falta del catálogo, página por página. Si se interrumpe,
+  /// conserva lo guardado y otra llamada continúa donde quedó.
+  Future<void> loadRemaining();
 }

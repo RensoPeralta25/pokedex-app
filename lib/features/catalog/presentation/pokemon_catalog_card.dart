@@ -5,6 +5,7 @@ import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import '../../../core/data/pokedex_image_cache.dart';
 
 import '../domain/pokemon_summary.dart';
+import 'pokemon_labels.dart';
 
 class PokemonCatalogCard extends StatelessWidget {
   PokemonCatalogCard({
@@ -22,33 +23,12 @@ class PokemonCatalogCard extends StatelessWidget {
   final int imageGeneration;
   final BaseCacheManager imageCache;
 
-  static const _typeNames = {
-    'normal': 'Normal',
-    'fighting': 'Lucha',
-    'flying': 'Volador',
-    'poison': 'Veneno',
-    'ground': 'Tierra',
-    'rock': 'Roca',
-    'bug': 'Bicho',
-    'ghost': 'Fantasma',
-    'steel': 'Acero',
-    'fire': 'Fuego',
-    'water': 'Agua',
-    'grass': 'Planta',
-    'electric': 'Eléctrico',
-    'psychic': 'Psíquico',
-    'ice': 'Hielo',
-    'dragon': 'Dragón',
-    'dark': 'Siniestro',
-    'fairy': 'Hada',
-  };
-
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final number = pokemon.nationalNumber;
     final types = pokemon.types
-        .map((type) => _typeNames[type] ?? type)
+        .map((type) => pokemonTypeNames[type] ?? type)
         .join(' · ');
 
     return Card(

@@ -8,6 +8,7 @@ import 'package:dart_final_project/core/domain/retry_policy.dart';
 import 'package:dart_final_project/core/domain/sync_failure.dart';
 import 'package:dart_final_project/features/catalog/data/catalog_sync_coordinator.dart';
 import 'package:dart_final_project/features/catalog/domain/catalog_repository.dart';
+import 'package:dart_final_project/features/catalog/domain/catalog_query.dart';
 import 'package:dart_final_project/features/catalog/domain/catalog_snapshot.dart';
 import 'package:dart_final_project/features/catalog/domain/catalog_sync_trigger.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -376,7 +377,9 @@ final class _FakeCatalogRepository extends Fake implements CatalogRepository {
   final failNext = <Object>[];
 
   @override
-  Stream<CatalogSnapshot> watchCatalog() => _catalog.watch();
+  Stream<CatalogSnapshot> watchCatalog([
+    CatalogQuery query = const CatalogQuery(),
+  ]) => _catalog.watch();
 
   @override
   Future<void> refresh() async {

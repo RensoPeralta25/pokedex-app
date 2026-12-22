@@ -5,11 +5,14 @@ import 'package:flutter/material.dart';
 import '../../../core/domain/connectivity_service.dart';
 import '../../../core/domain/sync_failure.dart';
 import '../../pokemon_detail/presentation/pokemon_detail_page.dart';
+import '../domain/catalog_query.dart';
 import '../domain/catalog_repository.dart';
 import '../domain/catalog_snapshot.dart';
 import '../domain/catalog_sync.dart';
 import '../domain/catalog_sync_trigger.dart';
 import '../domain/pokemon_summary.dart';
+import 'catalog_filter_sheet.dart';
+import 'catalog_search_header.dart';
 import 'pokemon_catalog_card.dart';
 
 class CatalogPage extends StatefulWidget {
@@ -33,10 +36,23 @@ class CatalogPage extends StatefulWidget {
 }
 
 class _CatalogPageState extends State<CatalogPage> {
-  late Stream<CatalogSnapshot> _catalog;
+  /// Espera tras la última tecla antes de consultar (RF-CAT-03).
+  static const _searchDebounce = Duration(milliseconds: 400);
+
+  final _searchController = TextEditingController();
+  Timer? _searchTimer;
+  CatalogQuery _query = const CatalogQuery();
+
+  StreamSubscription<CatalogSnapshot>? _catalogSubscription;
   StreamSubscription<ConnectivityStatus>? _connectivitySubscription;
+
+  /// Última vista local. Al cambiar la búsqueda se conserva hasta que llega la
+  /// nueva, para no parpadear.
+  CatalogSnapshot? _catalog;
+  bool _readFailed = false;
   bool _refreshing = false;
   bool _loadingNextPage = false;
+  bool _loadingRemaining = false;
   bool _nextPageFailed = false;
   bool _refreshFailed = false;
 
@@ -46,15 +62,20 @@ class _CatalogPageState extends State<CatalogPage> {
   int _repositoryVersion = 0;
   int _imageGeneration = 0;
 
+  bool get _busy => _refreshing || _loadingNextPage || _loadingRemaining;
+
   @override
   void initState() {
     super.initState();
-    _catalog = _watchCatalogAndRefresh();
+    _watchCatalog(refreshOnFirstRead: true);
     _listenConnectivity();
   }
 
   @override
   void dispose() {
+    _searchTimer?.cancel();
+    _searchController.dispose();
+    _catalogSubscription?.cancel();
     _connectivitySubscription?.cancel();
     super.dispose();
   }
@@ -83,35 +104,77 @@ class _CatalogPageState extends State<CatalogPage> {
     if (oldWidget.connectivity != widget.connectivity) _listenConnectivity();
     if (oldWidget.repository != widget.repository) {
       _repositoryVersion++;
-      _catalog = _watchCatalogAndRefresh();
+      _catalog = null;
       _refreshing = false;
       _loadingNextPage = false;
+      _loadingRemaining = false;
       _nextPageFailed = false;
       _refreshFailed = false;
+      _watchCatalog(refreshOnFirstRead: true);
     }
   }
 
-  Stream<CatalogSnapshot> _watchCatalogAndRefresh() {
+  void _watchCatalog({bool refreshOnFirstRead = false}) {
     final version = _repositoryVersion;
-    var refreshScheduled = false;
-    return widget.repository.watchCatalog().map((snapshot) {
-      if (!refreshScheduled) {
-        refreshScheduled = true;
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted && version == _repositoryVersion) {
-            _refresh(trigger: CatalogSyncTrigger.appStart);
-          }
-        });
-      }
-      return snapshot;
-    });
+    var refreshPending = refreshOnFirstRead;
+    _readFailed = false;
+    _catalogSubscription?.cancel();
+    _catalogSubscription = widget.repository
+        .watchCatalog(_query)
+        .listen(
+          (snapshot) {
+            if (!mounted) return;
+            setState(() {
+              _catalog = snapshot;
+              _readFailed = false;
+            });
+            if (!refreshPending) return;
+            refreshPending = false;
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted && version == _repositoryVersion) {
+                _refresh(trigger: CatalogSyncTrigger.appStart);
+              }
+            });
+          },
+          onError: (Object _) {
+            if (mounted) setState(() => _readFailed = true);
+          },
+        );
   }
+
+  void _onSearchChanged(String text) {
+    _searchTimer?.cancel();
+    _searchTimer = Timer(
+      _searchDebounce,
+      () => _applyQuery(_query.copyWith(search: text)),
+    );
+  }
+
+  void _applyQuery(CatalogQuery query) {
+    if (!mounted || query == _query) return;
+    setState(() => _query = query);
+    _watchCatalog();
+  }
+
+  void _resetQuery() {
+    _searchTimer?.cancel();
+    _searchController.clear();
+    _applyQuery(const CatalogQuery());
+  }
+
+  Future<void> _openFilters() => showCatalogFilters(
+    context,
+    query: _query,
+    // El texto pendiente del buscador no se pierde al cambiar un filtro.
+    onChanged: (query) =>
+        _applyQuery(query.copyWith(search: _searchController.text)),
+  );
 
   Future<void> _refresh({
     bool resubscribe = false,
     CatalogSyncTrigger trigger = CatalogSyncTrigger.manual,
   }) async {
-    if (_refreshing || _loadingNextPage) return;
+    if (_busy) return;
     final repository = widget.repository;
     final coordinator = widget.sync;
     final version = _repositoryVersion;
@@ -129,11 +192,11 @@ class _CatalogPageState extends State<CatalogPage> {
           : coordinator.request(trigger));
       if (!mounted || version != _repositoryVersion) return;
       setState(() {
-        // Recover even if the stream that reported a read error has closed.
-        if (resubscribe) _catalog = repository.watchCatalog();
         _refreshing = false;
         _nextPageFailed = false;
       });
+      // Recover even if the stream that reported a read error has closed.
+      if (resubscribe) _watchCatalog();
     } catch (error) {
       if (!mounted || version != _repositoryVersion) return;
       setState(() {
@@ -144,17 +207,30 @@ class _CatalogPageState extends State<CatalogPage> {
     }
   }
 
-  Future<void> _loadNextPage() async {
-    if (_loadingNextPage || _refreshing) return;
+  Future<void> _loadNextPage() => _load(
+    widget.repository.loadNextPage,
+    (loading) => _loadingNextPage = loading,
+  );
+
+  Future<void> _loadRemaining() => _load(
+    widget.repository.loadRemaining,
+    (loading) => _loadingRemaining = loading,
+  );
+
+  Future<void> _load(
+    Future<void> Function() operation,
+    void Function(bool loading) mark,
+  ) async {
+    if (_busy) return;
     final version = _repositoryVersion;
     setState(() {
-      _loadingNextPage = true;
+      mark(true);
       _nextPageFailed = false;
       _nextPageFailureDetail = null;
     });
 
     try {
-      await widget.repository.loadNextPage();
+      await operation();
     } catch (error) {
       if (mounted && version == _repositoryVersion) {
         _nextPageFailed = true;
@@ -162,7 +238,7 @@ class _CatalogPageState extends State<CatalogPage> {
       }
     } finally {
       if (mounted && version == _repositoryVersion) {
-        setState(() => _loadingNextPage = false);
+        setState(() => mark(false));
       }
     }
   }
@@ -188,123 +264,151 @@ class _CatalogPageState extends State<CatalogPage> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Pokédex')),
-    body: SafeArea(
-      top: false,
-      bottom: false,
-      child: StreamBuilder<CatalogSnapshot>(
-        key: ObjectKey(_catalog),
-        stream: _catalog,
-        builder: (context, snapshot) {
-          final items = snapshot.data?.items ?? const <PokemonSummary>[];
-          if (items.isEmpty &&
-              (_refreshing ||
-                  snapshot.connectionState == ConnectionState.waiting)) {
-            return const Center(
-              child: CircularProgressIndicator(
-                semanticsLabel: 'Cargando catálogo',
-              ),
-            );
-          }
+    body: SafeArea(top: false, bottom: false, child: _buildBody()),
+  );
 
-          if (items.isEmpty && (_refreshFailed || snapshot.hasError)) {
-            return _CatalogMessage(
-              icon: Icons.cloud_off_outlined,
-              message: 'No se pudo cargar el catálogo.',
-              detail: _refreshFailureDetail,
-              action: FilledButton.icon(
-                onPressed: () => _refresh(resubscribe: true),
-                icon: const Icon(Icons.refresh),
-                label: const Text('Reintentar'),
-              ),
-            );
-          }
+  Widget _buildBody() {
+    final catalog = _catalog;
+    if (catalog == null || catalog.localCount == 0) {
+      if (_refreshing || (catalog == null && !_readFailed && !_refreshFailed)) {
+        return const Center(
+          child: CircularProgressIndicator(semanticsLabel: 'Cargando catálogo'),
+        );
+      }
+      if (_refreshFailed || _readFailed) {
+        return _CatalogMessage(
+          icon: Icons.cloud_off_outlined,
+          message: 'No se pudo cargar el catálogo.',
+          detail: _refreshFailureDetail,
+          action: FilledButton.icon(
+            onPressed: () => _refresh(resubscribe: true),
+            icon: const Icon(Icons.refresh),
+            label: const Text('Reintentar'),
+          ),
+        );
+      }
+      return const _CatalogMessage(
+        icon: Icons.catching_pokemon,
+        message: 'No hay Pokémon disponibles.',
+      );
+    }
 
-          if (items.isEmpty) {
-            return const _CatalogMessage(
-              icon: Icons.catching_pokemon,
-              message: 'No hay Pokémon disponibles.',
-            );
-          }
-
-          return LayoutBuilder(
-            builder: (context, constraints) {
-              final textScale = MediaQuery.textScalerOf(context).scale(16) / 16;
-              final minCardWidth = 152 * textScale.clamp(1.0, 2.0);
-              final columns =
-                  ((constraints.maxWidth - 20) / (minCardWidth + 12))
-                      .floor()
-                      .clamp(1, 4);
-
-              final grid = GridView.builder(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
-                // El gesto de arrastre debe existir aunque las tarjetas
-                // quepan en pantalla.
+    return Column(
+      children: [
+        Expanded(
+          // Actualización manual: arrastrar hacia abajo pide la
+          // sincronización en cualquier momento.
+          child: RefreshIndicator(
+            onRefresh: _refresh,
+            child: LayoutBuilder(
+              builder: (context, constraints) => CustomScrollView(
+                // El gesto de arrastre debe existir aunque las tarjetas quepan
+                // en pantalla.
                 physics: const AlwaysScrollableScrollPhysics(),
-                itemCount: items.length,
-                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: columns,
-                  crossAxisSpacing: 12,
-                  mainAxisSpacing: 12,
-                  mainAxisExtent: 128 + 112 * textScale,
-                ),
-                itemBuilder: (context, index) {
-                  final pokemon = items[index];
-                  return PokemonCatalogCard(
-                    key: ValueKey(pokemon.id),
-                    pokemon: pokemon,
-                    onTap: () => _openDetail(pokemon),
-                    imageGeneration: _imageGeneration,
-                  );
-                },
-              );
-
-              return Column(
-                children: [
-                  Expanded(
-                    // Actualización manual: arrastrar hacia abajo sobre la
-                    // cuadrícula pide la sincronización en cualquier momento.
-                    child: RefreshIndicator(onRefresh: _refresh, child: grid),
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
+                slivers: [
+                  SliverToBoxAdapter(
+                    child: CatalogSearchHeader(
+                      controller: _searchController,
+                      query: _query,
+                      catalog: catalog,
+                      downloading: _loadingRemaining,
+                      onSearchChanged: _onSearchChanged,
+                      onQueryChanged: _applyQuery,
+                      onOpenFilters: _openFilters,
+                      onReset: _resetQuery,
+                      onDownloadAll: _busy ? null : _loadRemaining,
+                    ),
                   ),
-                  if (_refreshing)
-                    const LinearProgressIndicator(
-                      semanticsLabel: 'Actualizando catálogo',
-                    ),
-                  if (_refreshFailed)
-                    _CatalogFooter(
-                      message: 'No se pudo actualizar el catálogo.',
-                      detail: _refreshFailureDetail,
-                      action: TextButton(
-                        onPressed: _loadingNextPage ? null : _refresh,
-                        child: const Text('Reintentar actualización'),
-                      ),
-                    ),
-                  if (_loadingNextPage)
-                    const _CatalogFooter(
-                      action: CircularProgressIndicator(
-                        semanticsLabel: 'Cargando más Pokémon',
-                      ),
-                    )
-                  else if (snapshot.data?.hasMore ?? false)
-                    _CatalogFooter(
-                      message: _nextPageFailed
-                          ? 'No se pudo cargar la siguiente página.'
-                          : null,
-                      detail: _nextPageFailed ? _nextPageFailureDetail : null,
-                      action: FilledButton.tonal(
-                        onPressed: _refreshing ? null : _loadNextPage,
-                        child: Text(
-                          _nextPageFailed ? 'Reintentar página' : 'Cargar más',
+                  if (catalog.items.isEmpty)
+                    SliverFillRemaining(
+                      hasScrollBody: false,
+                      child: _CatalogMessage(
+                        icon: Icons.search_off,
+                        message: 'Ningún Pokémon descargado coincide.',
+                        detail: catalog.hasMore
+                            ? 'El catálogo está incompleto: puede aparecer al '
+                                  'descargarlo todo.'
+                            : null,
+                        action: FilledButton.tonal(
+                          onPressed: _resetQuery,
+                          child: const Text('Quitar búsqueda y filtros'),
                         ),
                       ),
-                    ),
+                    )
+                  else
+                    _buildGrid(context, catalog.items, constraints.maxWidth),
                 ],
-              );
-            },
+              ),
+            ),
+          ),
+        ),
+        if (_refreshing)
+          const LinearProgressIndicator(
+            semanticsLabel: 'Actualizando catálogo',
+          ),
+        if (_refreshFailed)
+          _CatalogFooter(
+            message: 'No se pudo actualizar el catálogo.',
+            detail: _refreshFailureDetail,
+            action: TextButton(
+              onPressed: _busy ? null : _refresh,
+              child: const Text('Reintentar actualización'),
+            ),
+          ),
+        if (_loadingNextPage)
+          const _CatalogFooter(
+            action: CircularProgressIndicator(
+              semanticsLabel: 'Cargando más Pokémon',
+            ),
+          )
+        else if (catalog.hasMore)
+          _CatalogFooter(
+            message: _nextPageFailed
+                ? 'No se pudo cargar la siguiente página.'
+                : null,
+            detail: _nextPageFailed ? _nextPageFailureDetail : null,
+            action: FilledButton.tonal(
+              onPressed: _busy ? null : _loadNextPage,
+              child: Text(_nextPageFailed ? 'Reintentar página' : 'Cargar más'),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildGrid(
+    BuildContext context,
+    List<PokemonSummary> items,
+    double width,
+  ) {
+    final textScale = MediaQuery.textScalerOf(context).scale(16) / 16;
+    final minCardWidth = 152 * textScale.clamp(1.0, 2.0);
+    final columns = ((width - 20) / (minCardWidth + 12)).floor().clamp(1, 4);
+
+    return SliverPadding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
+      sliver: SliverGrid.builder(
+        itemCount: items.length,
+        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: columns,
+          crossAxisSpacing: 12,
+          mainAxisSpacing: 12,
+          mainAxisExtent: 128 + 112 * textScale,
+        ),
+        itemBuilder: (context, index) {
+          final pokemon = items[index];
+          return PokemonCatalogCard(
+            key: ValueKey(pokemon.id),
+            pokemon: pokemon,
+            onTap: () => _openDetail(pokemon),
+            imageGeneration: _imageGeneration,
           );
         },
       ),
-    ),
-  );
+    );
+  }
 }
 
 class _CatalogMessage extends StatelessWidget {
