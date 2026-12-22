@@ -24,14 +24,15 @@ corresponden a la entrega final.
 8. [Persistencia local](#persistencia-local)
 9. [Búsqueda, filtros y orden](#búsqueda-filtros-y-orden)
 10. [Trivia](#trivia-quién-es-este-pokémon)
-11. [Gestión de conectividad](#gestión-de-conectividad)
-12. [Imágenes sin conexión](#imágenes-sin-conexión)
-13. [Funcionalidades adicionales implementadas](#funcionalidades-adicionales-implementadas)
-14. [Pruebas y verificación](#pruebas-y-verificación)
-15. [Limitaciones conocidas](#limitaciones-conocidas)
-16. [Decisiones de arquitectura (ADR)](#decisiones-de-arquitectura-adr)
-17. [Uso de herramientas de IA](#uso-de-herramientas-de-ia)
-18. [Historial por ticket](#historial-por-ticket)
+11. [Accesibilidad](#accesibilidad)
+12. [Gestión de conectividad](#gestión-de-conectividad)
+13. [Imágenes sin conexión](#imágenes-sin-conexión)
+14. [Funcionalidades adicionales implementadas](#funcionalidades-adicionales-implementadas)
+15. [Pruebas y verificación](#pruebas-y-verificación)
+16. [Limitaciones conocidas](#limitaciones-conocidas)
+17. [Decisiones de arquitectura (ADR)](#decisiones-de-arquitectura-adr)
+18. [Uso de herramientas de IA](#uso-de-herramientas-de-ia)
+19. [Historial por ticket](#historial-por-ticket)
 
 ## Requisitos e instalación
 
@@ -403,6 +404,23 @@ para jugar.
 | Veterano | 10 partidas |
 | Profesor Pokémon | 50 aciertos en total |
 
+## Accesibilidad
+
+| Requisito | Cómo se cumple |
+|---|---|
+| Etiquetas (RNF-ACC-01) | Cada tarjeta es un solo botón con número, nombre y tipos; la silueta de la trivia no revela el nombre; los indicadores de carga dicen qué cargan |
+| Contraste (RNF-ACC-02) | 4.5:1 en texto con ambos temas |
+| Objetivos táctiles (RNF-ACC-03) | 48 × 48 dp como mínimo |
+| Texto al 200 % (RNF-ACC-04) | Sin desbordes en 360 × 640; avisos y botones del catálogo se desplazan con la lista |
+| Sin depender del color (RNF-ACC-05) | Icono y texto en el indicador, las respuestas de la trivia y los logros |
+
+[accessibility_test.dart](test/accessibility/accessibility_test.dart) recorre
+todas las pantallas con los dos temas y aplica las guías de Flutter
+(`textContrastGuideline`, `androidTapTargetGuideline`,
+`labeledTapTargetGuideline`), y repite el recorrido con texto al 200 %. Al
+integrar el detalle y los favoritos hay que agregarlos a ese recorrido. Falta
+comprobarlo con TalkBack en el teléfono.
+
 ## Gestión de conectividad
 
 Una barra fija arriba de todas las pantallas (catálogo, favoritos, trivia y
@@ -506,6 +524,7 @@ Estado actual: análisis sin problemas y **59 pruebas** en verde.
 | Preferencias de exploración | [exploration_preferences_test.dart](test/exploration_preferences_test.dart) |
 | Trivia | [trivia_game_test.dart](test/trivia/trivia_game_test.dart) (reglas), [local_trivia_source_test.dart](test/trivia/local_trivia_source_test.dart) (Pokémon jugables), [trivia_page_test.dart](test/trivia/trivia_page_test.dart) (partida completa, tiempo, idiomas), [drift_trivia_progress_test.dart](test/data/local/drift_trivia_progress_test.dart) (ranking y logros persistentes) |
 | Temas | [theme_test.dart](test/settings/theme_test.dart) |
+| Accesibilidad | [accessibility_test.dart](test/accessibility/accessibility_test.dart) |
 | Política de sincronización | [catalog_sync_coordinator_test.dart](test/catalog_sync_coordinator_test.dart) (vigencia, reconexión, periódica, sin conexión, peticiones simultáneas, fallos y reintentos con backoff) |
 | Errores y reintentos | [remote_failure_test.dart](test/core/remote_failure_test.dart) (clasificación de fallos), [retry_policy_test.dart](test/core/retry_policy_test.dart) (esperas y máximo de intentos) |
 
@@ -579,3 +598,4 @@ reconocer y evitar malas prácticas en el código. También la utilizamos para l
 | KAN-31 / PKD-25 | Interfaz de la trivia en español e inglés: silueta, cuenta regresiva, respuesta única, pausa y mensaje de datos insuficientes |
 | KAN-32 / PKD-26 | Partidas, ranking y seis logros persistentes, separados del catálogo; esquema 4 |
 | KAN-35 / PKD-29 | Temas claro y oscuro con selección persistente |
+| KAN-34 / PKD-28 | Accesibilidad comprobada en cada pantalla con ambos temas y texto al 200 %; tarjetas como un solo botón y avisos del catálogo que se desplazan |

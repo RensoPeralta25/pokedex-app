@@ -41,7 +41,11 @@ class _FavoritesPageState extends State<FavoritesPage> {
           );
         }
         if (!snapshot.hasData) {
-          return const Center(child: CircularProgressIndicator());
+          return const Center(
+            child: CircularProgressIndicator(
+              semanticsLabel: 'Cargando favoritos',
+            ),
+          );
         }
         return Center(
           child: Text('Favoritos disponibles: ${snapshot.requireData.length}'),
