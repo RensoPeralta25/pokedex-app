@@ -1,8 +1,8 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
-
+import '../../../core/data/sync_log.dart';
 import '../../../core/domain/connectivity_service.dart';
+import '../../../core/domain/pokemon_id.dart';
 import '../../../core/domain/retry_policy.dart';
 import '../../../core/domain/sync_failure.dart';
 import '../domain/catalog_repository.dart';
@@ -14,8 +14,8 @@ import '../domain/catalog_sync_trigger.dart';
 /// delega en [CatalogRepository.refresh], que ya resuelve el *cómo*.
 ///
 /// Reúne en un solo lugar los disparadores de PKD-11: arranque, reconexión,
-/// revisión periódica, regreso del segundo plano, apertura del detalle y
-/// petición del usuario. Tras un fallo transitorio programa reintentos con
+/// revisión periódica, regreso del segundo plano y petición del usuario, más la
+/// comprobación individual al abrir un detalle ([verifyPokemon]). Tras un fallo transitorio programa reintentos con
 /// backoff exponencial según [retryPolicy] (PKD-12).
 final class CatalogSyncCoordinator implements CatalogSync {
   CatalogSyncCoordinator({
@@ -27,7 +27,7 @@ final class CatalogSyncCoordinator implements CatalogSync {
     DateTime Function()? now,
     void Function(String message)? log,
   }) : _now = now ?? DateTime.now,
-       _log = log ?? _debugLog;
+       _log = log ?? syncLog;
 
   final CatalogRepository repository;
   final ConnectivityService connectivity;
@@ -60,6 +60,12 @@ final class CatalogSyncCoordinator implements CatalogSync {
   /// Intentos fallidos seguidos en el ciclo actual.
   int _failures = 0;
   bool _started = false;
+
+  /// La comprobación del arranque se pide desde `main` y desde la pantalla.
+  bool _startupChecked = false;
+
+  /// Comprobaciones individuales en curso, para no repetirlas por recurso.
+  final _verifying = <PokemonId, Future<void>>{};
   bool _disposed = false;
 
   /// Activa los disparadores automáticos: arranque, reconexión y periódico.
@@ -119,6 +125,23 @@ final class CatalogSyncCoordinator implements CatalogSync {
     if (startsCycle) _failures = 0;
     if (!_shouldSync(trigger)) return;
     return _attempt(trigger.name);
+  }
+
+  @override
+  Future<void> verifyPokemon(PokemonId id) async {
+    if (_disposed || _current == ConnectivityStatus.offline) return;
+    return _verifying[id] ??= _verify(id);
+  }
+
+  Future<void> _verify(PokemonId id) async {
+    try {
+      await repository.refreshPokemon(id);
+    } on Object catch (error) {
+      _log('No se pudo comprobar #$id: $error');
+    } finally {
+      // Sin `await`: el Future eliminado es este mismo.
+      unawaited(_verifying.remove(id));
+    }
   }
 
   static bool _startsNewCycle(CatalogSyncTrigger trigger) =>
@@ -231,10 +254,13 @@ final class CatalogSyncCoordinator implements CatalogSync {
         _current != ConnectivityStatus.online) {
       return false;
     }
-    if (trigger.ignoresStaleness) return true;
-
     final last = _lastSuccessAt;
-    return last == null || _now().toUtc().difference(last) >= staleness;
+    final stale = last == null || _now().toUtc().difference(last) >= staleness;
+    if (trigger == CatalogSyncTrigger.appStart) {
+      if (_startupChecked) return stale;
+      _startupChecked = true;
+    }
+    return stale || trigger.ignoresStaleness;
   }
 
   /// La vigencia se lee de la persistencia, no de la memoria: así sobrevive al
@@ -262,6 +288,4 @@ final class CatalogSyncCoordinator implements CatalogSync {
     await _status?.cancel();
     await _snapshots?.cancel();
   }
-
-  static void _debugLog(String message) => debugPrint('[sync] $message');
 }

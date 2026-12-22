@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:dart_final_project/core/data/demo_value.dart';
 import 'package:dart_final_project/core/domain/sync_failure.dart';
+import 'package:dart_final_project/features/catalog/data/local/catalog_correction.dart';
 import 'package:dart_final_project/features/catalog/data/local/catalog_local_store.dart';
 import 'package:dart_final_project/features/catalog/data/observable_catalog_repository.dart';
 import 'package:dart_final_project/features/catalog/data/remote/poke_api_catalog_source.dart';
@@ -178,10 +179,11 @@ Map<String, Object> _row(int id, {String? name}) => {
   'sprites': [],
 };
 
-final class _MemoryCatalogStore implements CatalogLocalStore {
+final class _MemoryCatalogStore extends Fake implements CatalogLocalStore {
   final _catalog = DemoValue(CatalogSnapshot(items: [], hasMore: false));
   int? _nextOffset;
   bool failWrite = false;
+  final _pendingItems = <PokemonSummary>[];
   Future<void>? pendingWrite;
   final writeStarted = Completer<void>();
   final recordedFailures = <SyncFailureKind>[];
@@ -193,7 +195,33 @@ final class _MemoryCatalogStore implements CatalogLocalStore {
   Future<int?> readNextOffset() async => _nextOffset;
 
   @override
-  Future<void> upsertPage({
+  Future<bool> hasSynced() async => _catalog.value.lastUpdated != null;
+
+  @override
+  Future<List<CatalogCorrection>> reconcile({
+    required List<PokemonSummary> items,
+    required DateTime updatedAt,
+  }) async {
+    _pendingItems.addAll(items);
+    return const [];
+  }
+
+  @override
+  Future<void> completeSync({
+    required int? nextOffset,
+    required DateTime updatedAt,
+  }) async {
+    final items = [..._pendingItems];
+    _pendingItems.clear();
+    await upsertPage(
+      items: items,
+      nextOffset: nextOffset,
+      updatedAt: updatedAt,
+    );
+  }
+
+  @override
+  Future<List<CatalogCorrection>> upsertPage({
     required List<PokemonSummary> items,
     required int? nextOffset,
     required DateTime updatedAt,
@@ -214,6 +242,7 @@ final class _MemoryCatalogStore implements CatalogLocalStore {
         lastUpdated: updatedAt,
       ),
     );
+    return const [];
   }
 
   @override

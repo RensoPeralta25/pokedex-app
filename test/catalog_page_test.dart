@@ -274,10 +274,29 @@ void _syncTests() {
 
     await tester.tap(find.text('Venusaur'));
     await tester.pumpAndSettle();
-    expect(sync.triggers.last, CatalogSyncTrigger.detailOpened);
+    expect(sync.verified, [PokemonId(10033)]);
 
     // La decisión de descargar es del coordinador, no de la pantalla.
     expect(refreshes, 0);
+  });
+
+  testWidgets('el detalle abierto refleja un dato restaurado en la base', (
+    tester,
+  ) async {
+    final repository = _DetailRepository();
+    addTearDown(repository.dispose);
+    repository.saved.value = 'alterado';
+    await tester.pumpWidget(
+      MaterialApp(home: CatalogPage(repository: repository)),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('alterado'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Detalle de alterado'), findsOneWidget);
+
+    repository.saved.value = 'pikachu';
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Detalle de pikachu'), findsOneWidget);
   });
 
   testWidgets('explica el tipo de fallo junto al mensaje general', (
@@ -310,7 +329,7 @@ CatalogSnapshot _snapshot() => CatalogSnapshot(
   hasMore: false,
 );
 
-final class _CatalogRepository implements CatalogRepository {
+final class _CatalogRepository extends Fake implements CatalogRepository {
   _CatalogRepository({required this.watch, this.refreshCatalog, this.loadPage});
 
   final Stream<CatalogSnapshot> Function() watch;
@@ -319,6 +338,11 @@ final class _CatalogRepository implements CatalogRepository {
 
   @override
   Stream<CatalogSnapshot> watchCatalog() => watch();
+
+  @override
+  Stream<PokemonSummary?> watchPokemon(PokemonId id) => watch().map(
+    (catalog) => catalog.items.where((p) => p.id == id).firstOrNull,
+  );
 
   @override
   Future<void> refresh() async {
@@ -341,4 +365,36 @@ final class _RecordingSync implements CatalogSync {
 
   @override
   Future<void> requestQuietly(CatalogSyncTrigger trigger) => request(trigger);
+
+  final verified = <PokemonId>[];
+
+  @override
+  Future<void> verifyPokemon(PokemonId id) async => verified.add(id);
+}
+
+/// Un Pokémon cuyo nombre cambia en la base mientras se ve su detalle.
+final class _DetailRepository extends Fake implements CatalogRepository {
+  final saved = ValueNotifier('');
+
+  PokemonSummary _read() =>
+      PokemonSummary(id: PokemonId(25), name: saved.value);
+
+  @override
+  Stream<CatalogSnapshot> watchCatalog() =>
+      watchPokemon(PokemonId(25))
+          .map((pokemon) => CatalogSnapshot(items: [pokemon!], hasMore: false));
+
+  @override
+  Stream<PokemonSummary?> watchPokemon(PokemonId id) =>
+      Stream.multi((listener) {
+        void emit() => listener.add(_read());
+        emit();
+        saved.addListener(emit);
+        listener.onCancel = () => saved.removeListener(emit);
+      });
+
+  @override
+  Future<void> refresh() async {}
+
+  void dispose() => saved.dispose();
 }

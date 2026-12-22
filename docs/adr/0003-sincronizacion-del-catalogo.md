@@ -1,6 +1,7 @@
 # ADR-0003 — Coordinar la sincronización del catálogo en un solo lugar
 
-- **Estado:** aceptada
+- **Estado:** aceptada; [ADR-0005](0005-restauracion-del-catalogo.md) cambió qué
+  disparadores respetan la vigencia y sustituyó `detailOpened`
 - **Fecha:** 24/11/2026 · revisada 16/12/2026
 - **Ticket:** KAN-17 / PKD-11
 - **Requisitos:** OF-11 a OF-14, OF-20; PS-02 a PS-04; RNF-RES-03

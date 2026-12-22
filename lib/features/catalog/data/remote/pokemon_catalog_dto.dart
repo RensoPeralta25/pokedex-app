@@ -1,5 +1,3 @@
-import 'dart:convert';
-
 import '../../../../core/domain/pokemon_id.dart';
 import '../../domain/pokemon_summary.dart';
 
@@ -18,18 +16,14 @@ final class PokemonCatalogDto {
   final List<String> types;
   final Map<String, dynamic> _sprites;
 
-  PokemonSummary toDomain() {
-    final other = _sprites['other'];
-    final artwork = other is Map ? other['official-artwork'] : null;
-    return PokemonSummary(
-      id: PokemonId(id),
-      name: name,
-      nationalNumber: nationalNumber,
-      types: types,
-      artworkUrl: _imageUri(artwork is Map ? artwork['front_default'] : null),
-      spriteUrl: _imageUri(_sprites['front_default']),
-    );
-  }
+  PokemonSummary toDomain() => PokemonSummary(
+    id: PokemonId(id),
+    name: name,
+    nationalNumber: nationalNumber,
+    types: types,
+    artworkUrl: _imageUri(_sprites['artwork']),
+    spriteUrl: _imageUri(_sprites['sprite']),
+  );
 
   static int _positiveInt(Object? value, String field) {
     if (value is! int || value <= 0) {
@@ -65,16 +59,10 @@ final class PokemonCatalogDto {
     if (value.isEmpty) return const {};
 
     final row = value.first;
-    if (row is! Map<String, dynamic> || !row.containsKey('sprites')) {
+    if (row is! Map<String, dynamic>) {
       throw const FormatException('Registro de sprites inválido');
     }
-    final sprites = row['sprites'];
-    final decoded = sprites is String ? jsonDecode(sprites) : sprites;
-    if (decoded == null) return const {};
-    if (decoded is! Map<String, dynamic>) {
-      throw const FormatException('El contenido de sprites debe ser un objeto');
-    }
-    return decoded;
+    return row;
   }
 
   static Uri? _imageUri(Object? value) {

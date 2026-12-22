@@ -1,4 +1,5 @@
 import '../../../../core/data/remote_failure.dart';
+import '../../../../core/domain/pokemon_id.dart';
 import '../../domain/pokemon_summary.dart';
 import 'poke_api_graphql_client.dart';
 import 'pokemon_catalog_dto.dart';
@@ -23,14 +24,9 @@ final class PokeApiCatalogSource {
 
   final CatalogGraphqlRequest _request;
 
-  static const _catalogQuery = r'''
-query CatalogPage($limit: Int!, $offset: Int!) {
-  pokemon(
-    where: {is_default: {_eq: true}}
-    order_by: [{pokemon_species_id: asc}, {id: asc}]
-    limit: $limit
-    offset: $offset
-  ) {
+  /// Solo lo que se guarda. `sprites` es un JSON de ~25 KB por Pokémon; con
+  /// `path` PokéAPI devuelve únicamente las dos direcciones que se usan.
+  static const _fields = r'''
     id
     name
     nationalNumber: pokemon_species_id
@@ -38,11 +34,29 @@ query CatalogPage($limit: Int!, $offset: Int!) {
       type { name }
     }
     sprites: pokemonsprites(limit: 1, order_by: {id: asc}) {
-      sprites
+      sprite: sprites(path: "front_default")
+      artwork: sprites(path: "other[\"official-artwork\"].front_default")
     }
-  }
-}
 ''';
+
+  static const _pageQuery =
+      r'''
+query CatalogPage($limit: Int!, $offset: Int!) {
+  pokemon(
+    where: {is_default: {_eq: true}}
+    order_by: [{pokemon_species_id: asc}, {id: asc}]
+    limit: $limit
+    offset: $offset
+  ) {
+'''
+      '$_fields  }\n}';
+
+  static const _pokemonQuery =
+      r'''
+query CatalogPokemon($id: Int!) {
+  pokemon(where: {id: {_eq: $id}}) {
+'''
+      '$_fields  }\n}';
 
   Future<CatalogRemotePage> fetchPage({
     int offset = 0,
@@ -52,10 +66,32 @@ query CatalogPage($limit: Int!, $offset: Int!) {
     RangeError.checkValueInInterval(pageSize, 1, 100, 'pageSize');
 
     // Un registro extra indica si existe otra página sin pedir un conteo.
-    final response = await _request(_catalogQuery, {
+    final rows = await _fetchRows(_pageQuery, {
       'limit': pageSize + 1,
       'offset': offset,
     });
+    if (rows.length > pageSize + 1) {
+      throw const FormatException('Página de Pokémon inválida');
+    }
+    final items = rows.take(pageSize).map(_parse).toList();
+
+    return CatalogRemotePage(
+      items: items,
+      nextOffset: rows.length > pageSize ? offset + pageSize : null,
+    );
+  }
+
+  /// Un solo Pokémon por ID; null si PokéAPI no lo tiene.
+  Future<PokemonSummary?> fetchPokemon(PokemonId id) async {
+    final rows = await _fetchRows(_pokemonQuery, {'id': id.value});
+    return rows.isEmpty ? null : _parse(rows.first);
+  }
+
+  Future<List<Object?>> _fetchRows(
+    String query,
+    Map<String, Object> variables,
+  ) async {
+    final response = await _request(query, variables);
     final errors = response['errors'];
     if (errors != null && errors is! List) {
       throw const FormatException('Campo errors inválido en GraphQL');
@@ -73,20 +109,16 @@ query CatalogPage($limit: Int!, $offset: Int!) {
     }
 
     final rows = data is Map<String, dynamic> ? data['pokemon'] : null;
-    if (rows is! List || rows.length > pageSize + 1) {
+    if (rows is! List) {
       throw const FormatException('Página de Pokémon inválida');
     }
+    return rows;
+  }
 
-    final items = rows.take(pageSize).map((row) {
-      if (row is! Map<String, dynamic>) {
-        throw const FormatException('Registro de Pokémon inválido');
-      }
-      return PokemonCatalogDto.fromJson(row).toDomain();
-    }).toList();
-
-    return CatalogRemotePage(
-      items: items,
-      nextOffset: rows.length > pageSize ? offset + pageSize : null,
-    );
+  static PokemonSummary _parse(Object? row) {
+    if (row is! Map<String, dynamic>) {
+      throw const FormatException('Registro de Pokémon inválido');
+    }
+    return PokemonCatalogDto.fromJson(row).toDomain();
   }
 }

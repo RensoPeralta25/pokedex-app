@@ -168,15 +168,19 @@ class _CatalogPageState extends State<CatalogPage> {
   }
 
   void _openDetail(PokemonSummary pokemon) {
-    // Abrir el detalle revisa la vigencia del catálogo, sin bloquear la
-    // navegación ni mostrar progreso sobre la lista.
+    // Abrir el detalle compara ese Pokémon con PokéAPI sin bloquear la
+    // navegación (OF-20). Si algo se restaura, llega por la base local.
     final coordinator = widget.sync;
-    if (coordinator != null) {
-      unawaited(coordinator.requestQuietly(CatalogSyncTrigger.detailOpened));
-    }
+    if (coordinator != null) unawaited(coordinator.verifyPokemon(pokemon.id));
+
+    final saved = widget.repository.watchPokemon(pokemon.id);
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => PokemonDetailPage(pokemon: pokemon),
+        builder: (_) => StreamBuilder<PokemonSummary?>(
+          stream: saved,
+          builder: (_, snapshot) =>
+              PokemonDetailPage(pokemon: snapshot.data ?? pokemon),
+        ),
       ),
     );
   }

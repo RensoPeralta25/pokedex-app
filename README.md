@@ -157,7 +157,9 @@ docs/                          architecture.md y adr/
 [`PokeApiCatalogSource`](lib/features/catalog/data/remote/poke_api_catalog_source.dart)
 consulta `https://graphql.pokeapi.co/v1beta2` pidiendo solo los campos del
 catálogo: ID del recurso, número nacional (`pokemon_species_id`), nombre, tipos
-ordenados por ranura y sprites (arte oficial y frontal). Filtra
+ordenados por ranura y las direcciones del arte oficial y del sprite frontal
+(`sprites(path: …)`, sin traer el JSON completo: 52 KB en vez de 2.5 MB por
+cada 100 Pokémon). Filtra
 `is_default` para mostrar la variedad predeterminada de cada especie y ordena
 por número nacional e ID.
 
@@ -189,14 +191,20 @@ decide **cuándo** se actualiza el catálogo; `refresh()` del repositorio resuel
 
 | Evento | Motivo | ¿Descarga? |
 |---|---|---|
-| Arrancar la aplicación | `appStart` | Si los datos tienen 15 min o más, o no hay datos |
+| Arrancar la aplicación | `appStart` | Siempre, una vez por arranque |
 | Pasar de «Sin conexión» o «Servicio no disponible» a «En línea» | `reconnect` | Siempre (PA-07); también reintenta imágenes |
-| Cada 15 min con la app en primer plano | `periodic` | Solo con el servicio en línea y datos de 15 min o más |
+| Cada 15 min con la app en primer plano | `periodic` | Solo con el servicio en línea |
 | Volver del segundo plano | `appResumed` | Si los datos tienen 15 min o más |
-| Abrir el detalle de un Pokémon | `detailOpened` | Si los datos tienen 15 min o más; sin bloquear la navegación |
+| Abrir el detalle de un Pokémon | `verifyPokemon(id)` | Solo ese Pokémon, siempre; sin bloquear la navegación |
 | Arrastrar el catálogo hacia abajo, «Reintentar» / «Reintentar actualización» | `manual` | Siempre, incluso sin conexión (el usuario ve el error) |
 | «Cargar más» | — | `loadNextPage()`: descarga la página indicada por `next_offset` |
 
+- **Restauración remoto → local (OF-19 a OF-21, PS-12).** Cada comprobación
+  recorre en lotes de 100 todo lo descargado, compara campo por campo con
+  PokéAPI y escribe solo lo que falta o difiere. La consola registra
+  `[sync] Dato restaurado desde PokéAPI: #25 (nombre: X → pikachu)`. Favoritos y
+  demás datos del usuario no se tocan. Ver
+  [ADR-0005](docs/adr/0005-restauracion-del-catalogo.md).
 - **Vigencia (PS-03): 15 minutos**, medida contra
   `sync_metadata.last_success_at`, así que se conserva al cerrar la app.
 - **Carga inicial y bajo demanda (PS-02):** la primera ejecución descarga una
@@ -299,11 +307,13 @@ coincide con ese esquema (PS-10). Para cambiar las tablas:
 Con la versión debug:
 
 ```sh
-adb exec-out run-as com.example.dart_final_project cat app_flutter/pokedex.sqlite > pokedex.sqlite
+tool/db_inspector.sh count              # registros por tabla (PA-13)
+tool/db_inspector.sh show 25            # un Pokémon y los metadatos
+tool/db_inspector.sh alter 25 HACKEADO  # altera nombre y tipo (PA-16)
 ```
 
-El archivo se abre con cualquier visor de SQLite para contar registros por
-tabla (PA-13).
+Requiere `adb` y `sqlite3` en la computadora. El inspector de Android Studio no
+sirve: solo ve el SQLite de Android y Drift usa el suyo.
 
 ## Gestión de conectividad
 
@@ -399,6 +409,7 @@ Estado actual: análisis sin problemas y **59 pruebas** en verde.
 | Base local | [app_database_test.dart](test/data/local/app_database_test.dart), [drift_catalog_local_store_test.dart](test/data/local/drift_catalog_local_store_test.dart) (sin duplicados, reversión), [drift_favorites_repository_test.dart](test/data/local/drift_favorites_repository_test.dart), [database_persistence_test.dart](test/data/local/database_persistence_test.dart) (reapertura), [migration_test.dart](test/drift/app_database/migration_test.dart) |
 | Conectividad | [api_connectivity_service_test.dart](test/core/api_connectivity_service_test.dart), [graphql_health_check_test.dart](test/core/graphql_health_check_test.dart), [sync_activity_tracker_test.dart](test/core/sync_activity_tracker_test.dart), [connectivity_indicator_test.dart](test/app/connectivity_indicator_test.dart) |
 | Pantalla del catálogo e imágenes | [catalog_page_test.dart](test/catalog_page_test.dart), [catalog_image_prefetcher_test.dart](test/catalog_image_prefetcher_test.dart) |
+| Restauración (PA-13, PA-16) | [catalog_restore_test.dart](test/data/local/catalog_restore_test.dart) |
 | Política de sincronización | [catalog_sync_coordinator_test.dart](test/catalog_sync_coordinator_test.dart) (vigencia, reconexión, periódica, sin conexión, peticiones simultáneas, fallos y reintentos con backoff) |
 | Errores y reintentos | [remote_failure_test.dart](test/core/remote_failure_test.dart) (clasificación de fallos), [retry_policy_test.dart](test/core/retry_policy_test.dart) (esperas y máximo de intentos) |
 
@@ -421,10 +432,10 @@ Estado actual: análisis sin problemas y **59 pruebas** en verde.
   `Retry-After` solo se admite en segundos.
 - **PA-08:** la API caída se simula al compilar (`POKEAPI_ENDPOINT`); no se
   puede activar y desactivar con la app abierta.
-- **OF-19 a OF-21:** la restauración de datos del catálogo alterados
-  localmente no está implementada.
-- **Inspector en vivo (PA-16):** la base se puede copiar con `adb run-as`, pero
-  no editar en vivo desde la app.
+- **Inspector (PA-16):** `tool/db_inspector.sh` altera la base con la app
+  cerrada, no en vivo.
+- **Registros ajenos a PokéAPI:** una fila con un ID inexistente en PokéAPI no
+  se borra en la comprobación.
 - **Lectura del catálogo:** cada cambio relee el catálogo completo; es
   suficiente para ~1 000 Pokémon.
 - **Caché de imágenes:** si Android vacía la carpeta de caché por falta de
@@ -440,6 +451,7 @@ Estado actual: análisis sin problemas y **59 pruebas** en verde.
 | [ADR-0002](docs/adr/0002-disponibilidad-graphql.md) | Detectar la disponibilidad real con una consulta GraphQL |
 | [ADR-0003](docs/adr/0003-sincronizacion-del-catalogo.md) | Coordinar en un solo lugar cuándo se sincroniza el catálogo |
 | [ADR-0004](docs/adr/0004-errores-y-reintentos.md) | Clasificar los fallos y reintentar con backoff exponencial |
+| [ADR-0005](docs/adr/0005-restauracion-del-catalogo.md) | Restaurar los datos del catálogo comparando por campos |
 
 ## Uso de herramientas de IA
 
@@ -464,3 +476,4 @@ reconocer y evitar malas prácticas en el código. También la utilizamos para l
 | KAN-17 / PKD-11 | Coordinador de sincronización: arranque, reconexión, revisión periódica, regreso del segundo plano, apertura del detalle y actualización manual (arrastrar hacia abajo); vigencia de 15 min y peticiones simultáneas unidas |
 | KAN-18 / PKD-12 | Fallos de dominio por tipo, reintentos con backoff exponencial (4 intentos: 2, 4 y 8 s), estado de error en `sync_metadata` y mensajes de error específicos en el catálogo |
 | KAN-20 / PKD-14 | Indicador con procedencia de los datos separada de la conexión, tiempo mínimo de «Sincronizando…», comprobación inmediata tras un fallo y dirección de PokéAPI configurable |
+| KAN-19 / PKD-13 | Comparación por campos con PokéAPI y restauración al iniciar, reconectar, abrir un detalle y cada 15 min; consulta 49 veces más liviana; `tool/db_inspector.sh` |

@@ -34,7 +34,15 @@ final class DemoCatalogRepository implements CatalogRepository {
   Stream<CatalogSnapshot> watchCatalog() => _catalog.watch();
 
   @override
+  Stream<PokemonSummary?> watchPokemon(PokemonId id) => _catalog.watch().map(
+    (catalog) => catalog.items.where((p) => p.id == id).firstOrNull,
+  );
+
+  @override
   Future<void> refresh() async {}
+
+  @override
+  Future<void> refreshPokemon(PokemonId id) async {}
 
   @override
   Future<void> loadNextPage() async {

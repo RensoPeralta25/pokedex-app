@@ -1,3 +1,4 @@
+import '../../../core/domain/pokemon_id.dart';
 import 'catalog_sync_trigger.dart';
 
 /// Contrato para pedir que el catálogo se sincronice.
@@ -14,4 +15,9 @@ abstract interface class CatalogSync {
   /// Igual que [request], pero no propaga el fallo. Para los disparadores que
   /// no tienen a quién reportarlo: el indicador global ya muestra el estado.
   Future<void> requestQuietly(CatalogSyncTrigger trigger);
+
+  /// Comprueba un Pokémon contra PokéAPI al abrir su detalle (OF-20) y restaura
+  /// los datos del catálogo que difieran. No propaga fallos: sin servicio se
+  /// siguen mostrando los datos locales.
+  Future<void> verifyPokemon(PokemonId id);
 }
