@@ -23,14 +23,15 @@ corresponden a la entrega final.
 7. [Sincronización](#sincronización)
 8. [Persistencia local](#persistencia-local)
 9. [Búsqueda, filtros y orden](#búsqueda-filtros-y-orden)
-10. [Gestión de conectividad](#gestión-de-conectividad)
-11. [Imágenes sin conexión](#imágenes-sin-conexión)
-12. [Funcionalidades adicionales implementadas](#funcionalidades-adicionales-implementadas)
-13. [Pruebas y verificación](#pruebas-y-verificación)
-14. [Limitaciones conocidas](#limitaciones-conocidas)
-15. [Decisiones de arquitectura (ADR)](#decisiones-de-arquitectura-adr)
-16. [Uso de herramientas de IA](#uso-de-herramientas-de-ia)
-17. [Historial por ticket](#historial-por-ticket)
+10. [Trivia](#trivia-quién-es-este-pokémon)
+11. [Gestión de conectividad](#gestión-de-conectividad)
+12. [Imágenes sin conexión](#imágenes-sin-conexión)
+13. [Funcionalidades adicionales implementadas](#funcionalidades-adicionales-implementadas)
+14. [Pruebas y verificación](#pruebas-y-verificación)
+15. [Limitaciones conocidas](#limitaciones-conocidas)
+16. [Decisiones de arquitectura (ADR)](#decisiones-de-arquitectura-adr)
+17. [Uso de herramientas de IA](#uso-de-herramientas-de-ia)
+18. [Historial por ticket](#historial-por-ticket)
 
 ## Requisitos e instalación
 
@@ -355,6 +356,23 @@ interrumpe, continúa donde quedó.
 vuelve a la vista inicial. Si la preferencia no se puede leer, se usa la
 inicial. La sincronización no escribe en esta tabla.
 
+## Trivia «¿Quién es este Pokémon?»
+
+| Regla | Valor |
+|---|---|
+| Preguntas por partida | 10, sin repetir Pokémon |
+| Opciones | 4 nombres, uno correcto |
+| Tiempo | 15 s por pregunta; al agotarse cuenta como fallo |
+| Puntuación | 100 por acierto + 5 por cada segundo completo restante (máximo 175); un fallo no resta |
+| Mínimo para jugar (RF-TRV-05) | 10 Pokémon con imagen guardada en el dispositivo |
+
+Las reglas están en [`TriviaRules`](lib/features/trivia/domain/trivia_rules.dart)
+y [`TriviaGame`](lib/features/trivia/domain/trivia_game.dart), sin widgets, reloj
+ni red. [`LocalTriviaSource`](lib/features/trivia/data/local_trivia_source.dart)
+elige al azar entre los Pokémon cuya imagen ya está en la caché, así que una
+partida nunca necesita Internet. La carga inicial (20 Pokémon con su arte) basta
+para jugar.
+
 ## Gestión de conectividad
 
 Una barra fija arriba de todas las pantallas (catálogo, favoritos, trivia y
@@ -452,6 +470,7 @@ Estado actual: análisis sin problemas y **59 pruebas** en verde.
 | Restauración (PA-13, PA-16) | [catalog_restore_test.dart](test/data/local/catalog_restore_test.dart) |
 | Búsqueda, filtros y orden | [catalog_query_test.dart](test/data/local/catalog_query_test.dart) (SQL e índices), [catalog_search_test.dart](test/catalog_search_test.dart) (pantalla) |
 | Preferencias de exploración | [exploration_preferences_test.dart](test/exploration_preferences_test.dart) |
+| Trivia | [trivia_game_test.dart](test/trivia/trivia_game_test.dart) (reglas), [local_trivia_source_test.dart](test/trivia/local_trivia_source_test.dart) (Pokémon jugables) |
 | Política de sincronización | [catalog_sync_coordinator_test.dart](test/catalog_sync_coordinator_test.dart) (vigencia, reconexión, periódica, sin conexión, peticiones simultáneas, fallos y reintentos con backoff) |
 | Errores y reintentos | [remote_failure_test.dart](test/core/remote_failure_test.dart) (clasificación de fallos), [retry_policy_test.dart](test/core/retry_policy_test.dart) (esperas y máximo de intentos) |
 
@@ -520,3 +539,4 @@ reconocer y evitar malas prácticas en el código. También la utilizamos para l
 | KAN-19 / PKD-13 | Comparación por campos con PokéAPI y restauración al iniciar, reconectar, abrir un detalle y cada 15 min; consulta 49 veces más liviana; `tool/db_inspector.sh` |
 | KAN-28 / PKD-22 | Búsqueda con espera de 400 ms, filtros por tipo y generación, orden por número, nombre o total, aviso de catálogo parcial con «Descargar todo»; esquema 2 |
 | KAN-29 / PKD-23 | Búsqueda, filtros y orden restaurados tras el cierre completo; esquema 3 |
+| KAN-30 / PKD-24 | Reglas de la trivia sin widgets ni red: preguntas, tiempo, puntuación, final y mínimo de Pokémon para jugar |
