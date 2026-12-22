@@ -84,8 +84,69 @@ void main() {
     expect(find.text('Sincronizando…'), findsOneWidget);
 
     pending.complete();
+    await tester.pump(ConnectivityIndicator.minimumSyncDisplay);
     await tester.pumpAndSettle();
     expect(find.text('En línea'), findsOneWidget);
+  });
+
+  testWidgets('una descarga muy corta no hace parpadear el indicador', (
+    tester,
+  ) async {
+    connectivity.set(ConnectivityStatus.online);
+    await pumpApp(tester);
+
+    await sync.track(() async {});
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Sincronizando…'), findsOneWidget);
+    expect(find.text('En línea'), findsNothing);
+
+    await tester.pump(ConnectivityIndicator.minimumSyncDisplay);
+    await tester.pumpAndSettle();
+    expect(find.text('En línea'), findsOneWidget);
+  });
+
+  testWidgets('perder el servicio se muestra aunque esté sincronizando', (
+    tester,
+  ) async {
+    connectivity.set(ConnectivityStatus.online);
+    await pumpApp(tester);
+    await sync.track(() async {});
+    connectivity.set(ConnectivityStatus.serviceUnavailable);
+    await tester.pumpAndSettle();
+    expect(find.text('Servicio no disponible'), findsOneWidget);
+    expect(find.text('Sincronizando…'), findsNothing);
+  });
+
+  testWidgets('los cuatro estados se ven en catálogo, favoritos y trivia', (
+    tester,
+  ) async {
+    await pumpApp(tester);
+    for (final tab in ['Catálogo', 'Favoritos', 'Trivia']) {
+      await tester.tap(
+        find.descendant(
+          of: find.byType(NavigationBar),
+          matching: find.text(tab),
+        ),
+      );
+      for (final (status, label) in [
+        (ConnectivityStatus.online, 'En línea'),
+        (ConnectivityStatus.offline, 'Sin conexión'),
+        (ConnectivityStatus.serviceUnavailable, 'Servicio no disponible'),
+      ]) {
+        connectivity.set(status);
+        await tester.pumpAndSettle();
+        expect(find.text(label), findsOneWidget, reason: '$tab: $label');
+      }
+      connectivity.set(ConnectivityStatus.online);
+      final pending = Completer<void>();
+      unawaited(sync.track(() => pending.future));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('Sincronizando…'), findsOneWidget, reason: tab);
+      pending.complete();
+      await tester.pump(ConnectivityIndicator.minimumSyncDisplay);
+      await tester.pumpAndSettle();
+    }
   });
 
   testWidgets('sigue visible al abrir el detalle', (tester) async {
@@ -125,16 +186,33 @@ void main() {
     );
   });
 
-  test('describe la vigencia de los datos con la hora local', () {
+  test('la procedencia no depende solo de estar en línea', () {
     final now = DateTime(2026, 11, 15, 12);
-    expect(dataFreshnessLabel(null, now), 'Sin datos guardados');
+    final recent = now.subtract(const Duration(minutes: 5));
+    final old = now.subtract(const Duration(hours: 2));
+    expect(DataOrigin.from(IndicatorState.online, null, now), DataOrigin.none);
     expect(
-      dataFreshnessLabel(DateTime(2026, 11, 15, 9, 5), now),
-      'Última actualización: 09:05',
+      DataOrigin.from(IndicatorState.online, recent, now),
+      DataOrigin.remote,
+    );
+    // Recién reconectado: hay servicio, pero los datos siguen siendo viejos.
+    expect(DataOrigin.from(IndicatorState.syncing, old, now), DataOrigin.local);
+    expect(
+      DataOrigin.from(IndicatorState.serviceUnavailable, recent, now),
+      DataOrigin.local,
+    );
+  });
+
+  test('describe procedencia y vigencia con la hora local', () {
+    final now = DateTime(2026, 11, 15, 12);
+    expect(dataOriginLabel(DataOrigin.none, null, now), 'Sin datos guardados');
+    expect(
+      dataOriginLabel(DataOrigin.remote, DateTime(2026, 11, 15, 11, 5), now),
+      'Datos de PokéAPI · actualizados: 11:05',
     );
     expect(
-      dataFreshnessLabel(DateTime(2026, 11, 14, 22, 30), now),
-      'Última actualización: 14/11 22:30',
+      dataOriginLabel(DataOrigin.local, DateTime(2026, 11, 14, 22, 30), now),
+      'Datos guardados · última actualización: 14/11 22:30',
     );
   });
 }

@@ -227,7 +227,7 @@ decide **cuándo** se actualiza el catálogo; `refresh()` del repositorio resuel
 - **Actividad visible.** Cada descarga se registra en `SyncActivityTracker`; el
   indicador muestra «Sincronizando…» mientras dura.
 - **Registro de última sincronización (PS-09).** `sync_metadata.last_success_at`
-  llega al indicador como «Última actualización: HH:mm».
+  llega al indicador como hora de la última actualización.
 
 ## Persistencia local
 
@@ -325,10 +325,23 @@ vigencia de los datos (IND-01 a IND-07).
   PokéAPI con límite de 5 s, repetida cada 30 s. Solo una respuesta válida
   produce «En línea».
 - **Sin parpadeos (IND-06).** Perder «En línea» exige dos fallos seguidos (el
-  segundo a los 3 s); recuperarlo es inmediato.
+  segundo a los 3 s); recuperarlo es inmediato. «Sincronizando…» dura al menos
+  800 ms aunque la descarga termine antes.
+- **Simular la API caída con red activa (PA-08, PA-12).** La descarga y la
+  comprobación usan la misma dirección, que se cambia al compilar:
+
+  ```sh
+  flutter run --dart-define=POKEAPI_ENDPOINT=http://127.0.0.1:9
+  ```
 - **Dimensiones separadas (§7.4).** `ConnectivityStatus` y `SyncActivity` son
   contratos distintos; «Sincronizando» solo aparece con el servicio en línea.
-- **Vigencia (IND-04).** Segunda línea «Última actualización: HH:mm».
+- **Procedencia y vigencia (IND-04).** La segunda línea no repite el estado de
+  conexión: «Datos de PokéAPI · actualizados: HH:mm» si hay servicio y la última
+  descarga tiene menos de 15 min; «Datos guardados · última actualización:
+  HH:mm» en cualquier otro caso. Al reconectar puede decir «En línea» y seguir
+  mostrando datos guardados hasta que termine la descarga.
+- **Reacción a descargas fallidas.** Un fallo al descargar adelanta la
+  comprobación de salud (`recheck()`), sin esperar el sondeo de 30 s.
 - **Accesibilidad (IND-05).** Icono, texto y color, y una etiqueta `Semantics`
   con región en vivo que TalkBack anuncia. El indicador se pinta después de
   las rutas del `Navigator` para que su `BlockSemantics` no lo oculte.
@@ -406,8 +419,8 @@ Estado actual: análisis sin problemas y **59 pruebas** en verde.
 - **Reintentos en memoria:** si el sistema cierra la app durante una espera,
   el ciclo de reintentos se pierde y lo retoma el siguiente arranque.
   `Retry-After` solo se admite en segundos.
-- **PA-08:** no hay todavía un mecanismo documentado para simular la API caída
-  con red activa.
+- **PA-08:** la API caída se simula al compilar (`POKEAPI_ENDPOINT`); no se
+  puede activar y desactivar con la app abierta.
 - **OF-19 a OF-21:** la restauración de datos del catálogo alterados
   localmente no está implementada.
 - **Inspector en vivo (PA-16):** la base se puede copiar con `adb run-as`, pero
@@ -450,3 +463,4 @@ reconocer y evitar malas prácticas en el código. También la utilizamos para l
 | KAN-15 / PKD-09 | Esta documentación y los ADR |
 | KAN-17 / PKD-11 | Coordinador de sincronización: arranque, reconexión, revisión periódica, regreso del segundo plano, apertura del detalle y actualización manual (arrastrar hacia abajo); vigencia de 15 min y peticiones simultáneas unidas |
 | KAN-18 / PKD-12 | Fallos de dominio por tipo, reintentos con backoff exponencial (4 intentos: 2, 4 y 8 s), estado de error en `sync_metadata` y mensajes de error específicos en el catálogo |
+| KAN-20 / PKD-14 | Indicador con procedencia de los datos separada de la conexión, tiempo mínimo de «Sincronizando…», comprobación inmediata tras un fallo y dirección de PokéAPI configurable |

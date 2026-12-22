@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -6,6 +8,9 @@ import '../core/domain/sync_activity_monitor.dart';
 import '../features/catalog/domain/catalog_repository.dart';
 import '../features/catalog/domain/catalog_snapshot.dart';
 
+/// Barra global de estado (IND-01 a IND-07). Compone tres datos separados:
+/// disponibilidad del servicio, actividad de sincronización y procedencia y
+/// vigencia de lo que se ve.
 class ConnectivityIndicator extends StatefulWidget {
   const ConnectivityIndicator({
     super.key,
@@ -14,6 +19,10 @@ class ConnectivityIndicator extends StatefulWidget {
     required this.catalog,
     this.now,
   });
+
+  /// Tiempo mínimo que «Sincronizando…» permanece visible: una descarga de
+  /// milisegundos no produce un parpadeo (IND-06).
+  static const minimumSyncDisplay = Duration(milliseconds: 800);
 
   final ConnectivityService connectivity;
   final SyncActivityMonitor syncActivity;
@@ -25,9 +34,16 @@ class ConnectivityIndicator extends StatefulWidget {
 }
 
 class _ConnectivityIndicatorState extends State<ConnectivityIndicator> {
-  late Stream<ConnectivityStatus> _status;
-  late Stream<SyncActivity> _activity;
-  late Stream<CatalogSnapshot> _catalog;
+  StreamSubscription<ConnectivityStatus>? _statusSubscription;
+  StreamSubscription<SyncActivity>? _activitySubscription;
+  StreamSubscription<CatalogSnapshot>? _catalogSubscription;
+  ConnectivityStatus _status = ConnectivityStatus.unknown;
+  SyncActivity _activity = SyncActivity.idle;
+  DateTime? _lastUpdated;
+  IndicatorState _shown = IndicatorState.checking;
+
+  /// Activo mientras no se cumple el tiempo mínimo de «Sincronizando…».
+  Timer? _syncHold;
 
   @override
   void initState() {
@@ -41,36 +57,99 @@ class _ConnectivityIndicatorState extends State<ConnectivityIndicator> {
     if (oldWidget.connectivity != widget.connectivity ||
         oldWidget.syncActivity != widget.syncActivity ||
         oldWidget.catalog != widget.catalog) {
+      _cancel();
       _subscribe();
     }
   }
 
+  @override
+  void dispose() {
+    _cancel();
+    super.dispose();
+  }
+
   void _subscribe() {
-    _status = widget.connectivity.watchStatus();
-    _activity = widget.syncActivity.watchActivity();
-    _catalog = widget.catalog.watchCatalog();
+    _statusSubscription = widget.connectivity.watchStatus().listen((status) {
+      _status = status;
+      _update();
+    });
+    _activitySubscription = widget.syncActivity.watchActivity().listen((value) {
+      _activity = value;
+      _update();
+    });
+    _catalogSubscription = widget.catalog.watchCatalog().listen(
+      (snapshot) {
+        _lastUpdated = snapshot.lastUpdated;
+        _update();
+      },
+      // La pantalla del catálogo ya informa los errores de lectura.
+      onError: (Object _) {},
+    );
+  }
+
+  void _cancel() {
+    _statusSubscription?.cancel();
+    _activitySubscription?.cancel();
+    _catalogSubscription?.cancel();
+    _syncHold?.cancel();
+    _syncHold = null;
+  }
+
+  void _update() {
+    if (!mounted) return;
+    final next = IndicatorState.from(_status, _activity);
+    if (next == IndicatorState.syncing && _shown != IndicatorState.syncing) {
+      _syncHold = Timer(ConnectivityIndicator.minimumSyncDisplay, () {
+        _syncHold = null;
+        _update();
+      });
+    }
+    setState(() {
+      // Solo se retiene el paso a «En línea»: perder el servicio se muestra ya.
+      if (_syncHold != null && next == IndicatorState.online) return;
+      if (next != IndicatorState.syncing) {
+        _syncHold?.cancel();
+        _syncHold = null;
+      }
+      _shown = next;
+    });
   }
 
   @override
-  Widget build(BuildContext context) => StreamBuilder<ConnectivityStatus>(
-    stream: _status,
-    builder: (context, status) => StreamBuilder<SyncActivity>(
-      stream: _activity,
-      builder: (context, activity) => StreamBuilder<CatalogSnapshot>(
-        stream: _catalog,
-        builder: (context, catalog) => _IndicatorBar(
-          state: IndicatorState.from(
-            status.data ?? ConnectivityStatus.unknown,
-            activity.data ?? SyncActivity.idle,
-          ),
-          detail: dataFreshnessLabel(
-            catalog.data?.lastUpdated,
-            (widget.now ?? DateTime.now)(),
-          ),
-        ),
+  Widget build(BuildContext context) {
+    final now = (widget.now ?? DateTime.now)();
+    return _IndicatorBar(
+      state: _shown,
+      detail: dataOriginLabel(
+        DataOrigin.from(_shown, _lastUpdated, now),
+        _lastUpdated,
+        now,
       ),
-    ),
-  );
+    );
+  }
+}
+
+/// Procedencia de los datos visibles, distinta del estado de conexión: con red
+/// recién recuperada los datos pueden seguir siendo los guardados (IND-04).
+enum DataOrigin {
+  none,
+  local,
+  remote;
+
+  /// Hasta cuándo una descarga cuenta como dato actual de PokéAPI. Coincide
+  /// con la vigencia del catálogo (PS-03).
+  static const freshness = Duration(minutes: 15);
+
+  static DataOrigin from(
+    IndicatorState state,
+    DateTime? lastUpdated,
+    DateTime now,
+  ) {
+    if (lastUpdated == null) return none;
+    final online =
+        state == IndicatorState.online || state == IndicatorState.syncing;
+    return online && now.difference(lastUpdated) < freshness ? remote : local;
+  }
 }
 
 enum IndicatorState {
@@ -103,8 +182,10 @@ const _green = (background: Color(0xFFE6F4EA), foreground: Color(0xFF1E5631));
 const _blue = (background: Color(0xFFE3F0FB), foreground: Color(0xFF0B4F8A));
 const _amber = (background: Color(0xFFFFF4E5), foreground: Color(0xFF7A4100));
 
-String dataFreshnessLabel(DateTime? lastUpdated, DateTime now) {
-  if (lastUpdated == null) return 'Sin datos guardados';
+String dataOriginLabel(DataOrigin origin, DateTime? lastUpdated, DateTime now) {
+  if (origin == DataOrigin.none || lastUpdated == null) {
+    return 'Sin datos guardados';
+  }
   final local = lastUpdated.toLocal();
   final today = now.toLocal();
   String two(int value) => value.toString().padLeft(2, '0');
@@ -114,7 +195,9 @@ String dataFreshnessLabel(DateTime? lastUpdated, DateTime now) {
       local.month == today.month &&
       local.day == today.day;
   final when = sameDay ? time : '${two(local.day)}/${two(local.month)} $time';
-  return 'Última actualización: $when';
+  return origin == DataOrigin.remote
+      ? 'Datos de PokéAPI · actualizados: $when'
+      : 'Datos guardados · última actualización: $when';
 }
 
 class _IndicatorBar extends StatelessWidget {
