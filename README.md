@@ -373,6 +373,14 @@ elige al azar entre los Pokémon cuya imagen ya está en la caché, así que una
 partida nunca necesita Internet. La carga inicial (20 Pokémon con su arte) basta
 para jugar.
 
+- **Idiomas (RF-TRV-06).** Todos los textos están en
+  [`TriviaStrings`](lib/features/trivia/presentation/trivia_strings.dart) en
+  español e inglés; un texto sin traducir no compila. El idioma se cambia desde
+  la barra superior y se recuerda.
+- **Tiempo.** Se detiene al cambiar de pestaña o salir de la app y sigue al
+  volver. Un segundo toque o un toque tardío no cambia la respuesta.
+- **Datos insuficientes.** Explica cuántos Pokémon faltan y lleva al catálogo.
+
 ## Gestión de conectividad
 
 Una barra fija arriba de todas las pantallas (catálogo, favoritos, trivia y
@@ -470,7 +478,7 @@ Estado actual: análisis sin problemas y **59 pruebas** en verde.
 | Restauración (PA-13, PA-16) | [catalog_restore_test.dart](test/data/local/catalog_restore_test.dart) |
 | Búsqueda, filtros y orden | [catalog_query_test.dart](test/data/local/catalog_query_test.dart) (SQL e índices), [catalog_search_test.dart](test/catalog_search_test.dart) (pantalla) |
 | Preferencias de exploración | [exploration_preferences_test.dart](test/exploration_preferences_test.dart) |
-| Trivia | [trivia_game_test.dart](test/trivia/trivia_game_test.dart) (reglas), [local_trivia_source_test.dart](test/trivia/local_trivia_source_test.dart) (Pokémon jugables) |
+| Trivia | [trivia_game_test.dart](test/trivia/trivia_game_test.dart) (reglas), [local_trivia_source_test.dart](test/trivia/local_trivia_source_test.dart) (Pokémon jugables), [trivia_page_test.dart](test/trivia/trivia_page_test.dart) (partida completa, tiempo, idiomas) |
 | Política de sincronización | [catalog_sync_coordinator_test.dart](test/catalog_sync_coordinator_test.dart) (vigencia, reconexión, periódica, sin conexión, peticiones simultáneas, fallos y reintentos con backoff) |
 | Errores y reintentos | [remote_failure_test.dart](test/core/remote_failure_test.dart) (clasificación de fallos), [retry_policy_test.dart](test/core/retry_policy_test.dart) (esperas y máximo de intentos) |
 
@@ -485,8 +493,9 @@ Estado actual: análisis sin problemas y **59 pruebas** en verde.
 
 ## Limitaciones conocidas
 
-- **Funcionalidades de la entrega final:** detalle completo, favoritos en la
-  interfaz (el repositorio persistente ya existe) y trivia.
+- **Funcionalidades de la entrega final:** detalle completo y favoritos en la
+  interfaz (el repositorio persistente ya existe).
+- **Idiomas:** solo la trivia está en inglés; el resto, en español.
 - **Reintentos en memoria:** si el sistema cierra la app durante una espera,
   el ciclo de reintentos se pierde y lo retoma el siguiente arranque.
   `Retry-After` solo se admite en segundos.
@@ -540,3 +549,4 @@ reconocer y evitar malas prácticas en el código. También la utilizamos para l
 | KAN-28 / PKD-22 | Búsqueda con espera de 400 ms, filtros por tipo y generación, orden por número, nombre o total, aviso de catálogo parcial con «Descargar todo»; esquema 2 |
 | KAN-29 / PKD-23 | Búsqueda, filtros y orden restaurados tras el cierre completo; esquema 3 |
 | KAN-30 / PKD-24 | Reglas de la trivia sin widgets ni red: preguntas, tiempo, puntuación, final y mínimo de Pokémon para jugar |
+| KAN-31 / PKD-25 | Interfaz de la trivia en español e inglés: silueta, cuenta regresiva, respuesta única, pausa y mensaje de datos insuficientes |

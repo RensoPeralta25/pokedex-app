@@ -26,6 +26,8 @@ import '../features/catalog/domain/exploration_preferences.dart';
 import '../features/favorites/data/demo_favorites_repository.dart';
 import '../features/favorites/data/local/drift_favorites_repository.dart';
 import '../features/favorites/domain/favorites_repository.dart';
+import '../features/trivia/data/local_trivia_source.dart';
+import '../features/trivia/domain/trivia_pokemon.dart';
 
 /// Punto de composición: las pantallas reciben contratos, no crean servicios.
 final class AppDependencies {
@@ -35,9 +37,13 @@ final class AppDependencies {
     required this.connectivity,
     SyncActivityMonitor? syncActivity,
     PreferencesStore? preferences,
+    TriviaPokemonSource? trivia,
     CatalogSyncCoordinator? catalogSync,
   }) : syncActivity = syncActivity ?? SyncActivityTracker(),
-       preferences = preferences ?? MemoryPreferencesStore() {
+       preferences = preferences ?? MemoryPreferencesStore(),
+       trivia =
+           trivia ??
+           LocalTriviaSource(catalog: catalog, isCached: (_) async => true) {
     // Se arma aquí y no en la lista de inicializadores porque necesita el
     // catálogo y la conectividad ya asignados.
     this.catalogSync =
@@ -65,6 +71,10 @@ final class AppDependencies {
       connectivity: connectivity,
       syncActivity: syncActivity,
       preferences: DriftPreferencesStore(database),
+      trivia: LocalTriviaSource.forCache(
+        catalog: catalog,
+        cache: PokedexImageCache.instance,
+      ),
       catalogSync: CatalogSyncCoordinator(
         repository: catalog,
         connectivity: connectivity,
@@ -83,6 +93,7 @@ final class AppDependencies {
   final ConnectivityService connectivity;
   final SyncActivityMonitor syncActivity;
   final PreferencesStore preferences;
+  final TriviaPokemonSource trivia;
 
   /// Búsqueda, filtros y orden del catálogo entre sesiones.
   late final ExplorationPreferences exploration = StoredExplorationPreferences(
