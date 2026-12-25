@@ -582,6 +582,9 @@ reconocer y evitar malas prácticas en el código. También la utilizamos para l
 
 ## Historial por ticket
 
+Qué se hizo en cada ticket de la entrega final y cómo probarlo:
+[docs/tickets](docs/tickets/).
+
 | Ticket | Qué aportó |
 |---|---|
 | KAN-7 / PKD-01 | Estructura por funcionalidades, navegación y contratos de dominio ([docs/architecture.md](docs/architecture.md)) |
