@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:dart_final_project/core/data/demo_connectivity_service.dart';
 import 'package:dart_final_project/core/data/demo_value.dart';
 import 'package:dart_final_project/core/domain/connectivity_service.dart';
+import 'package:dart_final_project/core/domain/pokemon_id.dart';
 import 'package:dart_final_project/core/domain/retry_policy.dart';
 import 'package:dart_final_project/core/domain/sync_failure.dart';
 import 'package:dart_final_project/features/catalog/data/catalog_sync_coordinator.dart';
@@ -63,24 +64,52 @@ void main() {
   });
 
   test(
-    'con datos vigentes solo el usuario y la reconexión fuerzan la descarga',
+    'comprueba datos vigentes al iniciar, al reconectar y a pedido (OF-20)',
     () async {
       final repository = repositoryUpdatedAt(
         now.subtract(const Duration(minutes: 5)),
       );
       final sync = coordinatorFor(repository);
 
-      await sync.request(CatalogSyncTrigger.appStart);
+      // Volver del segundo plano es el único que respeta la vigencia.
       await sync.request(CatalogSyncTrigger.appResumed);
-      await sync.request(CatalogSyncTrigger.detailOpened);
       expect(repository.refreshes, 0);
 
-      await sync.request(CatalogSyncTrigger.manual);
+      await sync.request(CatalogSyncTrigger.appStart);
       expect(repository.refreshes, 1);
-      await sync.request(CatalogSyncTrigger.reconnect);
+      // La pantalla repite el pedido del arranque: no se comprueba dos veces.
+      await sync.request(CatalogSyncTrigger.appStart);
+      expect(repository.refreshes, 1);
+
+      await sync.request(CatalogSyncTrigger.manual);
       expect(repository.refreshes, 2);
+      await sync.request(CatalogSyncTrigger.reconnect);
+      expect(repository.refreshes, 3);
     },
   );
+
+  test('abrir un detalle comprueba solo ese Pokémon, sin repetirlo', () async {
+    final repository = repositoryUpdatedAt(now);
+    repository.gate = Completer<void>();
+    final sync = coordinatorFor(repository);
+
+    final checks = [
+      sync.verifyPokemon(PokemonId(25)),
+      sync.verifyPokemon(PokemonId(25)),
+      sync.verifyPokemon(PokemonId(4)),
+    ];
+    repository.gate!.complete();
+    await Future.wait(checks);
+    expect(repository.verified, [PokemonId(25), PokemonId(4)]);
+    expect(repository.refreshes, 0);
+
+    // Un fallo no llega a la pantalla y no impide volver a comprobar.
+    repository.failure = const SyncFailure(SyncFailureKind.timeout);
+    await sync.verifyPokemon(PokemonId(25));
+    repository.failure = null;
+    await sync.verifyPokemon(PokemonId(25));
+    expect(repository.verified, hasLength(4));
+  });
 
   test('la vigencia se lee de la base local tras cada descarga', () async {
     final repository = repositoryUpdatedAt(
@@ -88,11 +117,11 @@ void main() {
     );
     final sync = coordinatorFor(repository);
 
-    await sync.request(CatalogSyncTrigger.detailOpened);
+    await sync.request(CatalogSyncTrigger.appResumed);
     expect(repository.refreshes, 1);
 
     // La descarga actualizó `lastUpdated`: los datos vuelven a estar vigentes.
-    await sync.request(CatalogSyncTrigger.detailOpened);
+    await sync.request(CatalogSyncTrigger.appResumed);
     expect(repository.refreshes, 1);
 
     now = now.add(const Duration(minutes: 15));
@@ -109,7 +138,7 @@ void main() {
     final requests = [
       sync.request(CatalogSyncTrigger.appStart),
       sync.request(CatalogSyncTrigger.reconnect),
-      sync.request(CatalogSyncTrigger.detailOpened),
+      sync.request(CatalogSyncTrigger.appResumed),
       sync.request(CatalogSyncTrigger.manual),
     ];
     await _settle();
@@ -134,32 +163,32 @@ void main() {
     await _settle();
     expect(repository.refreshes, 0);
 
-    await sync.request(CatalogSyncTrigger.detailOpened);
+    await sync.verifyPokemon(PokemonId(1));
     await sync.request(CatalogSyncTrigger.appResumed);
     expect(repository.refreshes, 0);
+    expect(repository.verified, isEmpty);
 
     await sync.request(CatalogSyncTrigger.manual);
     expect(repository.refreshes, 1);
   });
 
   test('al recuperar el servicio sincroniza sin intervención', () async {
-    // Datos vigentes: el arranque no descarga y la reconexión sí.
     final repository = repositoryUpdatedAt(now);
     coordinatorFor(repository).start();
     await _settle();
-    expect(repository.refreshes, 0);
+    expect(repository.refreshes, 1);
 
     connectivity.set(ConnectivityStatus.offline);
     await _settle();
     connectivity.set(ConnectivityStatus.online);
     await _settle();
-    expect(repository.refreshes, 1);
+    expect(repository.refreshes, 2);
 
     connectivity.set(ConnectivityStatus.serviceUnavailable);
     await _settle();
     connectivity.set(ConnectivityStatus.online);
     await _settle();
-    expect(repository.refreshes, 2);
+    expect(repository.refreshes, 3);
   });
 
   test('la revisión periódica solo descarga con servicio en línea', () async {
@@ -255,10 +284,8 @@ void main() {
     test('sin conexión espera la reconexión en vez de reintentar', () async {
       final repository = repositoryUpdatedAt(now)
         ..failNext.add(const SyncFailure(SyncFailureKind.noConnection));
-      final sync = coordinatorFor(repository)..start();
-      await _settle();
-
-      await sync.requestQuietly(CatalogSyncTrigger.manual);
+      // La comprobación del arranque es la que falla por falta de red.
+      coordinatorFor(repository).start();
       await Future<void>.delayed(const Duration(milliseconds: 60));
       expect(repository.refreshes, 1);
 
@@ -299,7 +326,7 @@ void main() {
       expect(repository.refreshes, 1);
 
       // Los datos siguen vencidos, pero ya hay un reintento programado.
-      await sync.request(CatalogSyncTrigger.detailOpened);
+      await sync.request(CatalogSyncTrigger.periodic);
       await sync.request(CatalogSyncTrigger.appResumed);
       expect(repository.refreshes, 1);
 
@@ -328,7 +355,7 @@ Future<void> _settle() => Future<void>.delayed(Duration.zero);
 
 /// Repositorio en memoria que, como el real, publica la fecha de la última
 /// descarga exitosa en `lastUpdated`.
-final class _FakeCatalogRepository implements CatalogRepository {
+final class _FakeCatalogRepository extends Fake implements CatalogRepository {
   _FakeCatalogRepository({required DateTime? lastUpdated, required this.clock})
     : _catalog = DemoValue(
         CatalogSnapshot(items: [], hasMore: false, lastUpdated: lastUpdated),
@@ -337,6 +364,7 @@ final class _FakeCatalogRepository implements CatalogRepository {
   final DemoValue<CatalogSnapshot> _catalog;
   final DateTime Function() clock;
   int refreshes = 0;
+  final verified = <PokemonId>[];
 
   /// Si existe, la descarga espera a que se complete.
   Completer<void>? gate;
@@ -362,7 +390,11 @@ final class _FakeCatalogRepository implements CatalogRepository {
   }
 
   @override
-  Future<void> loadNextPage() async {}
+  Future<void> refreshPokemon(PokemonId id) async {
+    verified.add(id);
+    await gate?.future;
+    if (failure case final error?) throw error;
+  }
 
   Future<void> dispose() => _catalog.dispose();
 }

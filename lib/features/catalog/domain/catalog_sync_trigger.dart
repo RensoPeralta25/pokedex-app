@@ -16,14 +16,10 @@ enum CatalogSyncTrigger {
   /// avanza mientras el sistema la suspende, así que al reanudar se revisa.
   appResumed,
 
-  /// El usuario abrió el detalle de un Pokémon.
-  detailOpened,
-
   /// El usuario pidió la actualización de forma explícita.
   manual;
 
-  /// Tras reconectar o a pedido del usuario no se respeta la vigencia: los
-  /// datos locales pueden haber quedado atrás mientras no había servicio.
-  bool get ignoresStaleness =>
-      this == CatalogSyncTrigger.manual || this == CatalogSyncTrigger.reconnect;
+  /// Todos comprueban los datos aunque estén vigentes (OF-20), salvo volver
+  /// del segundo plano: cambiar de aplicación un momento no genera tráfico.
+  bool get ignoresStaleness => this != CatalogSyncTrigger.appResumed;
 }

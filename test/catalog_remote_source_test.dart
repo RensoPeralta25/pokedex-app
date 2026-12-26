@@ -1,5 +1,3 @@
-import 'dart:convert';
-
 import 'package:dart_final_project/core/data/remote_failure.dart';
 import 'package:dart_final_project/features/catalog/data/remote/poke_api_catalog_source.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -145,14 +143,8 @@ Map<String, dynamic> _pokemon(int id, int nationalNumber) => {
   ],
   'sprites': [
     {
-      'sprites': jsonEncode({
-        'front_default': 'https://example.com/sprites/$id.png',
-        'other': {
-          'official-artwork': {
-            'front_default': 'https://example.com/artwork/$id.png',
-          },
-        },
-      }),
+      'sprite': 'https://example.com/sprites/$id.png',
+      'artwork': 'https://example.com/artwork/$id.png',
     },
   ],
 };

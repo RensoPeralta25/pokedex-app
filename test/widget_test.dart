@@ -64,7 +64,7 @@ void main() {
   });
 }
 
-final class _TestCatalogRepository implements CatalogRepository {
+final class _TestCatalogRepository extends Fake implements CatalogRepository {
   @override
   Stream<CatalogSnapshot> watchCatalog() => Stream.value(
     CatalogSnapshot(

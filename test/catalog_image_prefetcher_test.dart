@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:dart_final_project/core/data/demo_value.dart';
 import 'package:dart_final_project/core/domain/sync_failure.dart';
 import 'package:dart_final_project/features/catalog/data/catalog_image_prefetcher.dart';
+import 'package:dart_final_project/features/catalog/data/local/catalog_correction.dart';
 import 'package:dart_final_project/features/catalog/data/local/catalog_local_store.dart';
 import 'package:dart_final_project/features/catalog/data/observable_catalog_repository.dart';
 import 'package:dart_final_project/features/catalog/data/remote/poke_api_catalog_source.dart';
@@ -115,15 +116,8 @@ Map<String, Object> _row(int id, {required bool artwork}) => {
   ],
   'sprites': [
     {
-      'sprites': {
-        'front_default': 'https://img.test/sprite/$id.png',
-        if (artwork)
-          'other': {
-            'official-artwork': {
-              'front_default': 'https://img.test/art/$id.png',
-            },
-          },
-      },
+      'sprite': 'https://img.test/sprite/$id.png',
+      'artwork': artwork ? 'https://img.test/art/$id.png' : null,
     },
   ],
 };
@@ -139,7 +133,7 @@ final class _FakePrefetcher implements CatalogImagePrefetcher {
   }
 }
 
-final class _MemoryStore implements CatalogLocalStore {
+final class _MemoryStore extends Fake implements CatalogLocalStore {
   final _catalog = DemoValue(CatalogSnapshot(items: [], hasMore: false));
   int saved = 0;
 
@@ -150,13 +144,17 @@ final class _MemoryStore implements CatalogLocalStore {
   Future<int?> readNextOffset() async => null;
 
   @override
-  Future<void> upsertPage({
+  Future<bool> hasSynced() async => false;
+
+  @override
+  Future<List<CatalogCorrection>> upsertPage({
     required List<PokemonSummary> items,
     required int? nextOffset,
     required DateTime updatedAt,
   }) async {
     saved += items.length;
     _catalog.update(CatalogSnapshot(items: items, hasMore: false));
+    return const [];
   }
 
   @override

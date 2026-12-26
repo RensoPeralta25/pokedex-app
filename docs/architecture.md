@@ -153,7 +153,8 @@ duplica la sincronización de un recurso.
 
 `CatalogPage` deja de decidir y pasa a pedir a través del contrato de dominio
 `CatalogSync`, sin conocer la clase concreta: el arrastre hacia abajo y el botón
-de reintento envían `manual`, y abrir el detalle envía `detailOpened`. Cuando no
+de reintento envían `manual`, y abrir el detalle llama a `verifyPokemon(id)`
+(KAN-19). Cuando no
 recibe coordinador conserva su camino propio —actualizarse al montarse y al
 reconectar—, por lo que sigue siendo utilizable y comprobable de forma aislada.
 

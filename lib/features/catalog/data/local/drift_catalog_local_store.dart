@@ -6,6 +6,7 @@ import '../../../../core/domain/pokemon_id.dart';
 import '../../../../core/domain/sync_failure.dart';
 import '../../domain/catalog_snapshot.dart';
 import '../../domain/pokemon_summary.dart';
+import 'catalog_correction.dart';
 import 'catalog_local_store.dart';
 
 final class DriftCatalogLocalStore implements CatalogLocalStore {
@@ -31,64 +32,147 @@ final class DriftCatalogLocalStore implements CatalogLocalStore {
   }
 
   @override
+  Stream<PokemonSummary?> watchPokemon(PokemonId id) => _db
+      .customSelect(
+        'SELECT 1',
+        readsFrom: {_db.pokemonTable, _db.pokemonTypesTable},
+      )
+      .watch()
+      .asyncMap((_) async => (await _readPokemon([id.value]))[id.value]);
+
+  @override
+  Future<bool> hasSynced() async =>
+      (await _readMetadata())?.lastSuccessAt != null;
+
+  @override
   Future<int?> readNextOffset() async => (await _readMetadata())?.nextOffset;
 
   @override
-  Future<void> upsertPage({
+  Future<List<CatalogCorrection>> upsertPage({
     required List<PokemonSummary> items,
     required int? nextOffset,
     required DateTime updatedAt,
-  }) {
-    final utc = updatedAt.toUtc();
+  }) => _reconcile(
+    items,
+    updatedAt.toUtc(),
+    metadata: _successMetadata(nextOffset, updatedAt),
+  );
+
+  @override
+  Future<List<CatalogCorrection>> reconcile({
+    required List<PokemonSummary> items,
+    required DateTime updatedAt,
+  }) => _reconcile(items, updatedAt.toUtc());
+
+  /// Compara y escribe en una transacción. Los registros y los metadatos van en
+  /// un solo lote: Drift avisa a los observadores por cada escritura exitosa,
+  /// aunque la transacción se revierta después.
+  Future<List<CatalogCorrection>> _reconcile(
+    List<PokemonSummary> items,
+    DateTime utc, {
+    SyncMetadataTableCompanion? metadata,
+  }) => _db.transaction(() async {
+    final local = await _readPokemon([for (final item in items) item.id.value]);
+    final changed = <PokemonSummary>[];
+    final corrections = <CatalogCorrection>[];
+    for (final remote in items) {
+      final saved = local[remote.id.value];
+      if (saved == null) {
+        changed.add(remote);
+        continue;
+      }
+      final fields = _differences(saved, remote);
+      if (fields.isEmpty) continue;
+      changed.add(remote);
+      corrections.add(CatalogCorrection(remote.id, fields));
+    }
+    if (changed.isNotEmpty || metadata != null) {
+      await _write(changed, utc, metadata);
+    }
+    return corrections;
+  });
+
+  @override
+  Future<void> completeSync({
+    required int? nextOffset,
+    required DateTime updatedAt,
+  }) => _db
+      .into(_db.syncMetadataTable)
+      .insertOnConflictUpdate(_successMetadata(nextOffset, updatedAt));
+
+  static SyncMetadataTableCompanion _successMetadata(
+    int? nextOffset,
+    DateTime updatedAt,
+  ) => SyncMetadataTableCompanion.insert(
+    resourceKey: resourceKey,
+    lastSuccessAt: Value(updatedAt.toUtc()),
+    nextOffset: Value(nextOffset),
+    status: SyncStatus.success,
+  );
+
+  /// Comparación por campos (PS-12). PokéAPI es la autoridad: cualquier
+  /// diferencia cuenta, sin importar quién la causó.
+  static List<String> _differences(
+    PokemonSummary local,
+    PokemonSummary remote,
+  ) {
+    String types(PokemonSummary pokemon) => pokemon.types.join('/');
+    return [
+      for (final (field, before, after) in [
+        ('nombre', local.name, remote.name),
+        ('número', local.nationalNumber, remote.nationalNumber),
+        ('tipos', types(local), types(remote)),
+        ('arte', local.artworkUrl, remote.artworkUrl),
+        ('sprite', local.spriteUrl, remote.spriteUrl),
+      ])
+        if (before != after) '$field: $before → $after',
+    ];
+  }
+
+  Future<void> _write(
+    List<PokemonSummary> items,
+    DateTime utc,
+    SyncMetadataTableCompanion? metadata,
+  ) {
     final ids = [for (final pokemon in items) pokemon.id.value];
     final typeNames = {for (final pokemon in items) ...pokemon.types};
 
-    return _db.transaction(() async {
-      await _db.batch((batch) {
-        if (items.isNotEmpty) {
-          batch.insertAll(_db.typesTable, [
-            for (final name in typeNames)
-              TypesTableCompanion.insert(name: name),
-          ], mode: InsertMode.insertOrIgnore);
+    return _db.batch((batch) {
+      batch.insertAll(_db.typesTable, [
+        for (final name in typeNames) TypesTableCompanion.insert(name: name),
+      ], mode: InsertMode.insertOrIgnore);
 
-          // ON CONFLICT DO UPDATE, no INSERT OR REPLACE: REPLACE borra la fila
-          // y dispararía la cascada sobre pokemon_types.
-          batch.insertAllOnConflictUpdate(_db.pokemonTable, [
-            for (final pokemon in items)
-              PokemonTableCompanion.insert(
-                id: Value(pokemon.id.value),
-                name: pokemon.name,
-                nationalNumber: Value(pokemon.nationalNumber),
-                artworkUrl: Value(pokemon.artworkUrl?.toString()),
-                spriteUrl: Value(pokemon.spriteUrl?.toString()),
-                updatedAt: utc,
-              ),
-          ]);
-
-          batch.deleteWhere(
-            _db.pokemonTypesTable,
-            (row) => row.pokemonId.isIn(ids),
-          );
-          batch.insertAll(_db.pokemonTypesTable, [
-            for (final pokemon in items)
-              for (final (index, type) in pokemon.types.indexed)
-                PokemonTypesTableCompanion.insert(
-                  pokemonId: pokemon.id.value,
-                  slot: index + 1,
-                  typeName: type,
-                ),
-          ]);
-        }
-
-        batch.insertAllOnConflictUpdate(_db.syncMetadataTable, [
-          SyncMetadataTableCompanion.insert(
-            resourceKey: resourceKey,
-            lastSuccessAt: Value(utc),
-            nextOffset: Value(nextOffset),
-            status: SyncStatus.success,
+      // ON CONFLICT DO UPDATE, no INSERT OR REPLACE: REPLACE borra la fila
+      // y dispararía la cascada sobre pokemon_types.
+      batch.insertAllOnConflictUpdate(_db.pokemonTable, [
+        for (final pokemon in items)
+          PokemonTableCompanion.insert(
+            id: Value(pokemon.id.value),
+            name: pokemon.name,
+            nationalNumber: Value(pokemon.nationalNumber),
+            artworkUrl: Value(pokemon.artworkUrl?.toString()),
+            spriteUrl: Value(pokemon.spriteUrl?.toString()),
+            updatedAt: utc,
           ),
-        ]);
-      });
+      ]);
+
+      batch.deleteWhere(
+        _db.pokemonTypesTable,
+        (row) => row.pokemonId.isIn(ids),
+      );
+      batch.insertAll(_db.pokemonTypesTable, [
+        for (final pokemon in items)
+          for (final (index, type) in pokemon.types.indexed)
+            PokemonTypesTableCompanion.insert(
+              pokemonId: pokemon.id.value,
+              slot: index + 1,
+              typeName: type,
+            ),
+      ]);
+
+      if (metadata != null) {
+        batch.insertAllOnConflictUpdate(_db.syncMetadataTable, [metadata]);
+      }
     });
   }
 
@@ -117,35 +201,51 @@ final class DriftCatalogLocalStore implements CatalogLocalStore {
               (row) => OrderingTerm.asc(row.id),
             ]))
             .get();
-    final typeRows =
-        await (_db.select(_db.pokemonTypesTable)..orderBy([
-              (row) => OrderingTerm.asc(row.pokemonId),
-              (row) => OrderingTerm.asc(row.slot),
-            ]))
-            .get();
+    final types = await _readTypes(null);
     final metadata = await _readMetadata();
 
-    final typesByPokemon = <int, List<String>>{};
-    for (final row in typeRows) {
-      (typesByPokemon[row.pokemonId] ??= []).add(row.typeName);
-    }
-
     return CatalogSnapshot(
-      items: [
-        for (final row in pokemon)
-          PokemonSummary(
-            id: PokemonId(row.id),
-            name: row.name,
-            nationalNumber: row.nationalNumber,
-            types: typesByPokemon[row.id] ?? const [],
-            artworkUrl: _parseUri(row.artworkUrl),
-            spriteUrl: _parseUri(row.spriteUrl),
-          ),
-      ],
+      items: [for (final row in pokemon) _toDomain(row, types)],
       hasMore: metadata?.nextOffset != null,
       lastUpdated: metadata?.lastSuccessAt?.toUtc(),
     );
   });
+
+  Future<Map<int, PokemonSummary>> _readPokemon(List<int> ids) async {
+    final rows = await (_db.select(
+      _db.pokemonTable,
+    )..where((row) => row.id.isIn(ids))).get();
+    final types = await _readTypes(ids);
+    return {for (final row in rows) row.id: _toDomain(row, types)};
+  }
+
+  /// Tipos por Pokémon, en el orden de PokéAPI. Con null lee todos.
+  Future<Map<int, List<String>>> _readTypes(List<int>? ids) async {
+    final query = _db.select(_db.pokemonTypesTable)
+      ..orderBy([
+        (row) => OrderingTerm.asc(row.pokemonId),
+        (row) => OrderingTerm.asc(row.slot),
+      ]);
+    if (ids != null) query.where((row) => row.pokemonId.isIn(ids));
+
+    final types = <int, List<String>>{};
+    for (final row in await query.get()) {
+      (types[row.pokemonId] ??= []).add(row.typeName);
+    }
+    return types;
+  }
+
+  static PokemonSummary _toDomain(
+    PokemonRow row,
+    Map<int, List<String>> types,
+  ) => PokemonSummary(
+    id: PokemonId(row.id),
+    name: row.name,
+    nationalNumber: row.nationalNumber,
+    types: types[row.id] ?? const [],
+    artworkUrl: _parseUri(row.artworkUrl),
+    spriteUrl: _parseUri(row.spriteUrl),
+  );
 
   Future<SyncMetadataRow?> _readMetadata() => (_db.select(
     _db.syncMetadataTable,
