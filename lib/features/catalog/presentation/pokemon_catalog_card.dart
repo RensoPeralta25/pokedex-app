@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 
 import '../../../core/presentation/pokemon_image.dart';
 import '../domain/pokemon_summary.dart';
@@ -11,7 +10,6 @@ class PokemonCatalogCard extends StatelessWidget {
     required this.pokemon,
     required this.onTap,
     this.imageGeneration = 0,
-    this.imageCache,
   });
 
   final PokemonSummary pokemon;
@@ -19,9 +17,6 @@ class PokemonCatalogCard extends StatelessWidget {
 
   /// Al cambiar, las imágenes que fallaron se vuelven a intentar.
   final int imageGeneration;
-
-  /// Solo para pruebas; por defecto, la caché de la aplicación.
-  final BaseCacheManager? imageCache;
 
   @override
   Widget build(BuildContext context) {
@@ -58,7 +53,6 @@ class PokemonCatalogCard extends StatelessWidget {
                         padding: const EdgeInsets.all(8),
                         child: PokemonImage(
                           key: ValueKey(imageGeneration),
-                          cacheManager: imageCache,
                           artworkUrl: pokemon.artworkUrl,
                           spriteUrl: pokemon.spriteUrl,
                         ),

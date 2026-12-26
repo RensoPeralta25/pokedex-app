@@ -146,8 +146,8 @@ usuario. Los dos últimos nacen de un gesto; arranque, reconexión y revisión
 periódica los activa `start()` desde `main()`, y el regreso del segundo plano lo
 detecta un `AppLifecycleListener` en `AppShell`. La vigencia de
 los datos locales es de 15 minutos y se mide contra
-`sync_metadata.last_success_at`, de modo que persiste entre ejecuciones;
-`reconnect` y `manual` la ignoran. Las solicitudes que coinciden con una
+`sync_metadata.last_success_at`, de modo que persiste entre ejecuciones; desde
+KAN-19 solo la respeta el regreso del segundo plano (ver ADR-0005). Las solicitudes que coinciden con una
 descarga en curso comparten ese trabajo en lugar de encolar otro, así que no se
 duplica la sincronización de un recurso.
 
@@ -176,3 +176,18 @@ llega de inmediato a quien lo pidió; los reintentos corren en segundo plano y
 se cancelan si el usuario pulsa «Reintentar» o si vuelve la conexión, que abren
 un ciclo nuevo. Los detalles están en
 [ADR-0004](adr/0004-errores-y-reintentos.md).
+
+## Entrega final — Módulos agregados
+
+| Módulo | Contrato de dominio | Implementación |
+|---|---|---|
+| Restauración (KAN-19) | `CatalogSync.verifyPokemon`, `CatalogRepository.refreshPokemon` | `DriftCatalogLocalStore.reconcile` ([ADR-0005](adr/0005-restauracion-del-catalogo.md)) |
+| Exploración (KAN-28, KAN-29) | `CatalogQuery`, `ExplorationPreferences` | SQL en `DriftCatalogLocalStore`; `StoredExplorationPreferences` |
+| Preferencias (KAN-29) | `PreferencesStore` | `DriftPreferencesStore` |
+| Trivia (KAN-30 a KAN-32) | `TriviaGame`, `TriviaPokemonSource`, `TriviaProgressRepository` | `LocalTriviaSource`, `DriftTriviaProgressRepository` |
+| Temas (KAN-35) | `ThemePreferenceRepository` | `StoredThemePreference` |
+
+[architecture_test.dart](../test/architecture_test.dart) falla si un archivo
+importa una capa que no le corresponde. La única excepción es
+`core/presentation/pokemon_image.dart`, que une los widgets con la caché de
+imágenes.

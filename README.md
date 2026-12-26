@@ -69,12 +69,13 @@ flutter run
 | `drift_dev` ^2.35, `build_runner` ^2.17 (desarrollo) | Generación de código y migraciones de Drift | Requeridos por Drift |
 | `flutter_lints` ^6.0 (desarrollo) | Análisis estático | RNF-CAL-01 |
 
-**Gestión de estado.** Se usan `Stream` y `StreamBuilder` de Flutter con
-inyección por constructor, sin Riverpod ni BLoC. Cada repositorio expone un
+**Gestión de estado.** Se usan `Stream`, `ValueNotifier` (tema) y
+`ChangeNotifier` (partida de trivia, con sus fases explícitas en `TriviaPhase`)
+con inyección por constructor, sin Riverpod ni BLoC. Cada repositorio expone un
 `Stream` observable (catálogo, favoritos, conectividad, sincronización) y las
-pantallas solo se suscriben. Para el alcance del avance evita una dependencia
-más; si la entrega final lo requiere, los contratos permiten introducir un
-gestor de estado sin cambiar las capas de datos.
+pantallas solo se suscriben. Cubre el alcance sin una dependencia más, y los
+contratos permiten introducir un gestor de estado sin cambiar las capas de
+datos.
 
 ## Arquitectura
 
@@ -112,23 +113,26 @@ de widgets. Los acuerdos de contratos de KAN-7 están en
 lib/
   app/                         composición, navegación e indicador global
   core/
-    domain/                    PokemonId, ConnectivityService, SyncActivityMonitor
-    data/                      monitor de conectividad, tracker, caché de imágenes
-    database/                  AppDatabase (Drift) y sync_metadata
+    domain/                    PokemonId, conectividad, fallos, reintentos, preferencias
+    data/                      monitor de conectividad, traducción de errores, imágenes
+    database/                  AppDatabase (Drift), migraciones, sync_metadata, preferences
+    presentation/              imagen de Pokémon y colores de estado compartidos
   features/
     catalog/
-      domain/                  PokemonSummary, CatalogSnapshot, CatalogRepository
+      domain/                  PokemonSummary, CatalogQuery, CatalogRepository, CatalogSync
       data/
         remote/                cliente GraphQL, fuente paginada y DTO
         local/                 tablas y DriftCatalogLocalStore
-                               ObservableCatalogRepository, CacheImagePrefetcher
-      presentation/            CatalogPage y PokemonCatalogCard
+                               repositorio, coordinador de sincronización, precarga
+      presentation/            catálogo, buscador y filtros
     favorites/                 domain / data (Drift) / presentation
     pokemon_detail/            presentation (destino inicial)
-    trivia/                    presentation (reservado)
+    trivia/                    domain (reglas) / data (Drift) / presentation (es/en)
+    settings/                  tema claro y oscuro
 drift_schemas/                 esquemas exportados por versión
 test/                          pruebas por capa (core, data/local, drift, app)
-docs/                          architecture.md y adr/
+docs/                          architecture.md, defensa.md y adr/
+tool/                          db_inspector.sh para la demostración
 ```
 
 ## Estrategia Offline-First
@@ -509,10 +513,11 @@ flutter analyze
 flutter test
 ```
 
-Estado actual: análisis sin problemas y **59 pruebas** en verde.
+Estado actual: análisis sin problemas y **159 pruebas** en verde (22/12/2026).
 
 | Área | Pruebas |
 |---|---|
+| Capas y dependencias | [architecture_test.dart](test/architecture_test.dart) |
 | Contratos y navegación | [contracts_test.dart](test/contracts_test.dart), [widget_test.dart](test/widget_test.dart) |
 | GraphQL y paginación | [catalog_remote_source_test.dart](test/catalog_remote_source_test.dart) |
 | Repositorio observable | [observable_catalog_repository_test.dart](test/observable_catalog_repository_test.dart), [drift_catalog_repository_contract_test.dart](test/data/local/drift_catalog_repository_contract_test.dart) |
@@ -577,6 +582,9 @@ reconocer y evitar malas prácticas en el código. También la utilizamos para l
 
 ## Historial por ticket
 
+Qué se hizo en cada ticket de la entrega final y cómo probarlo:
+[docs/tickets](docs/tickets/).
+
 | Ticket | Qué aportó |
 |---|---|
 | KAN-7 / PKD-01 | Estructura por funcionalidades, navegación y contratos de dominio ([docs/architecture.md](docs/architecture.md)) |
@@ -599,3 +607,4 @@ reconocer y evitar malas prácticas en el código. También la utilizamos para l
 | KAN-32 / PKD-26 | Partidas, ranking y seis logros persistentes, separados del catálogo; esquema 4 |
 | KAN-35 / PKD-29 | Temas claro y oscuro con selección persistente |
 | KAN-34 / PKD-28 | Accesibilidad comprobada en cada pantalla con ambos temas y texto al 200 %; tarjetas como un solo botón y avisos del catálogo que se desplazan |
+| KAN-38 / PKD-32 | Prueba que vigila las capas, revisión de calidad y [guía de defensa](docs/defensa.md); ensayos y medición en el teléfono, pendientes |
