@@ -3,6 +3,7 @@ import 'package:dart_final_project/app/pokedex_app.dart';
 import 'package:dart_final_project/core/data/demo_connectivity_service.dart';
 import 'package:dart_final_project/core/domain/pokemon_id.dart';
 import 'package:dart_final_project/features/catalog/domain/catalog_repository.dart';
+import 'package:dart_final_project/features/catalog/domain/catalog_query.dart';
 import 'package:dart_final_project/features/catalog/domain/catalog_snapshot.dart';
 import 'package:dart_final_project/features/catalog/domain/pokemon_summary.dart';
 import 'package:dart_final_project/features/favorites/data/demo_favorites_repository.dart';
@@ -66,7 +67,9 @@ void main() {
 
 final class _TestCatalogRepository extends Fake implements CatalogRepository {
   @override
-  Stream<CatalogSnapshot> watchCatalog() => Stream.value(
+  Stream<CatalogSnapshot> watchCatalog([
+    CatalogQuery query = const CatalogQuery(),
+  ]) => Stream.value(
     CatalogSnapshot(
       items: [PokemonSummary(id: PokemonId(25), name: 'Pikachu de prueba')],
       hasMore: false,

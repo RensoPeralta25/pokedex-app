@@ -10,7 +10,7 @@ void main() {
     addTearDown(db.close);
   });
 
-  test('crea las tablas e índices del esquema v1', () async {
+  test('crea las tablas e índices del esquema', () async {
     final rows = await db
         .customSelect(
           "SELECT type, name FROM sqlite_master "
@@ -30,6 +30,8 @@ void main() {
         'idx_pokemon_order',
         'idx_pokemon_name',
         'idx_pokemon_types_type',
+        'idx_pokemon_generation',
+        'idx_pokemon_stat_total',
       }),
     );
   });

@@ -7,6 +7,7 @@ import 'package:dart_final_project/core/domain/connectivity_service.dart';
 import 'package:dart_final_project/core/domain/pokemon_id.dart';
 import 'package:dart_final_project/core/domain/sync_failure.dart';
 import 'package:dart_final_project/features/catalog/domain/catalog_repository.dart';
+import 'package:dart_final_project/features/catalog/domain/catalog_query.dart';
 import 'package:dart_final_project/features/catalog/domain/catalog_snapshot.dart';
 import 'package:dart_final_project/features/catalog/domain/catalog_sync.dart';
 import 'package:dart_final_project/features/catalog/domain/catalog_sync_trigger.dart';
@@ -91,9 +92,9 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      final grid = find.byType(GridView);
+      final grid = find.byType(SliverGrid);
       final narrow =
-          tester.widget<GridView>(grid).gridDelegate
+          tester.widget<SliverGrid>(grid).gridDelegate
               as SliverGridDelegateWithFixedCrossAxisCount;
       expect(narrow.crossAxisCount, 1);
       expect(find.text('#003'), findsOneWidget);
@@ -104,7 +105,7 @@ void main() {
       await tester.binding.setSurfaceSize(const Size(1000, 640));
       await tester.pumpAndSettle();
       final wide =
-          tester.widget<GridView>(grid).gridDelegate
+          tester.widget<SliverGrid>(grid).gridDelegate
               as SliverGridDelegateWithFixedCrossAxisCount;
       expect(wide.crossAxisCount, greaterThan(narrow.crossAxisCount));
       expect(tester.takeException(), isNull);
@@ -337,7 +338,9 @@ final class _CatalogRepository extends Fake implements CatalogRepository {
   final Future<void> Function()? loadPage;
 
   @override
-  Stream<CatalogSnapshot> watchCatalog() => watch();
+  Stream<CatalogSnapshot> watchCatalog([
+    CatalogQuery query = const CatalogQuery(),
+  ]) => watch();
 
   @override
   Stream<PokemonSummary?> watchPokemon(PokemonId id) => watch().map(
@@ -380,7 +383,9 @@ final class _DetailRepository extends Fake implements CatalogRepository {
       PokemonSummary(id: PokemonId(25), name: saved.value);
 
   @override
-  Stream<CatalogSnapshot> watchCatalog() =>
+  Stream<CatalogSnapshot> watchCatalog([
+    CatalogQuery query = const CatalogQuery(),
+  ]) =>
       watchPokemon(PokemonId(25))
           .map((pokemon) => CatalogSnapshot(items: [pokemon!], hasMore: false));
 

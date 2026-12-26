@@ -22,14 +22,15 @@ corresponden a la entrega final.
 6. [GraphQL y paginación](#graphql-y-paginación)
 7. [Sincronización](#sincronización)
 8. [Persistencia local](#persistencia-local)
-9. [Gestión de conectividad](#gestión-de-conectividad)
-10. [Imágenes sin conexión](#imágenes-sin-conexión)
-11. [Funcionalidades adicionales implementadas](#funcionalidades-adicionales-implementadas)
-12. [Pruebas y verificación](#pruebas-y-verificación)
-13. [Limitaciones conocidas](#limitaciones-conocidas)
-14. [Decisiones de arquitectura (ADR)](#decisiones-de-arquitectura-adr)
-15. [Uso de herramientas de IA](#uso-de-herramientas-de-ia)
-16. [Historial por ticket](#historial-por-ticket)
+9. [Búsqueda, filtros y orden](#búsqueda-filtros-y-orden)
+10. [Gestión de conectividad](#gestión-de-conectividad)
+11. [Imágenes sin conexión](#imágenes-sin-conexión)
+12. [Funcionalidades adicionales implementadas](#funcionalidades-adicionales-implementadas)
+13. [Pruebas y verificación](#pruebas-y-verificación)
+14. [Limitaciones conocidas](#limitaciones-conocidas)
+15. [Decisiones de arquitectura (ADR)](#decisiones-de-arquitectura-adr)
+16. [Uso de herramientas de IA](#uso-de-herramientas-de-ia)
+17. [Historial por ticket](#historial-por-ticket)
 
 ## Requisitos e instalación
 
@@ -208,7 +209,8 @@ decide **cuándo** se actualiza el catálogo; `refresh()` del repositorio resuel
 - **Vigencia (PS-03): 15 minutos**, medida contra
   `sync_metadata.last_success_at`, así que se conserva al cerrar la app.
 - **Carga inicial y bajo demanda (PS-02):** la primera ejecución descarga una
-  página de 20 Pokémon; las siguientes llegan con «Cargar más» y las imágenes se
+  página de 20 Pokémon; las siguientes llegan con «Cargar más» o «Descargar
+  todo» y las imágenes se
   precargan en segundo plano.
 - **Sin sincronizaciones duplicadas por recurso (RNF-RES-03).** Las peticiones
   que coinciden con una descarga en curso la comparten en lugar de iniciar otra.
@@ -246,10 +248,12 @@ Base SQLite con Drift en el archivo `pokedex.sqlite` del directorio de la app.
 ```
 pokemon ─────────────< pokemon_types >──────────── types
 id PK                  pokemon_id FK (cascade)      name PK
-name                   slot                         
+name                   slot
 national_number        type_name FK                 
 artwork_url            PK (pokemon_id, slot)
 sprite_url
+generation
+base_stat_total
 updated_at (UTC)
 
 favorites                          sync_metadata
@@ -272,8 +276,14 @@ created_at (UTC)                   last_success_at (UTC)
 | Índice | Columnas | Uso |
 |---|---|---|
 | `idx_pokemon_order` | `pokemon(national_number, id)` | Orden del catálogo |
-| `idx_pokemon_name` | `pokemon(name)` | Búsqueda por nombre (RF-CAT-03) |
+| `idx_pokemon_name` | `pokemon(name)` | Orden por nombre (RF-FIL-03) |
 | `idx_pokemon_types_type` | `pokemon_types(type_name)` | Filtro por tipo (RF-FIL-01) |
+| `idx_pokemon_generation` | `pokemon(generation, national_number, id)` | Filtro por generación, ya en orden de número (RF-FIL-01) |
+| `idx_pokemon_stat_total` | `pokemon(base_stat_total)` | Orden por total de estadísticas (RF-FIL-03) |
+
+Una prueba comprueba con `EXPLAIN QUERY PLAN` que cada consulta usa su índice.
+La búsqueda es por parte del nombre (`LIKE '%texto%'`), que no puede usar un
+índice: recorre la tabla. Con los 1 025 Pokémon reales tarda menos de 50 ms.
 
 **Decisiones**
 
@@ -292,7 +302,13 @@ created_at (UTC)                   last_success_at (UTC)
 
 ### Migraciones
 
-`AppDatabase.schemaVersion` es `1`. Cada versión publicada se exporta a
+| Versión | Cambio |
+|---|---|
+| 1 | Catálogo, favoritos y metadatos |
+| 2 | `generation`, `base_stat_total` y sus índices (KAN-28) |
+
+Las pruebas migran desde cada versión anterior y comprueban que una base v1 con
+datos los conserva. Cada versión publicada se exporta a
 [`drift_schemas/`](drift_schemas/app_database/) y una prueba valida que la base
 coincide con ese esquema (PS-10). Para cambiar las tablas:
 
@@ -314,6 +330,21 @@ tool/db_inspector.sh alter 25 HACKEADO  # altera nombre y tipo (PA-16)
 
 Requiere `adb` y `sqlite3` en la computadora. El inspector de Android Studio no
 sirve: solo ve el SQLite de Android y Drift usa el suyo.
+
+## Búsqueda, filtros y orden
+
+| Función | Cómo |
+|---|---|
+| Búsqueda por nombre (RF-CAT-03) | Parte del nombre, con espera de 400 ms tras la última tecla |
+| Filtros (RF-FIL-01) | Hasta dos tipos (se exigen ambos) y una generación, con su región |
+| Orden (RF-FIL-03) | Número, nombre o total de estadísticas base, en ambos sentidos |
+| Catálogo parcial (RF-FIL-05) | Aviso con la cantidad descargada y botón «Descargar todo» |
+
+`CatalogQuery` (dominio) describe la consulta y `DriftCatalogLocalStore` la
+resuelve en SQLite, así que todo se combina y funciona sin conexión.
+«Descargar todo» trae los datos en lotes de 100 (unos 7 s en la prueba) y
+precarga solo los sprites: el arte de todos pesa más de 100 MB. Si se
+interrumpe, continúa donde quedó.
 
 ## Gestión de conectividad
 
@@ -410,6 +441,7 @@ Estado actual: análisis sin problemas y **59 pruebas** en verde.
 | Conectividad | [api_connectivity_service_test.dart](test/core/api_connectivity_service_test.dart), [graphql_health_check_test.dart](test/core/graphql_health_check_test.dart), [sync_activity_tracker_test.dart](test/core/sync_activity_tracker_test.dart), [connectivity_indicator_test.dart](test/app/connectivity_indicator_test.dart) |
 | Pantalla del catálogo e imágenes | [catalog_page_test.dart](test/catalog_page_test.dart), [catalog_image_prefetcher_test.dart](test/catalog_image_prefetcher_test.dart) |
 | Restauración (PA-13, PA-16) | [catalog_restore_test.dart](test/data/local/catalog_restore_test.dart) |
+| Búsqueda, filtros y orden | [catalog_query_test.dart](test/data/local/catalog_query_test.dart) (SQL e índices), [catalog_search_test.dart](test/catalog_search_test.dart) (pantalla) |
 | Política de sincronización | [catalog_sync_coordinator_test.dart](test/catalog_sync_coordinator_test.dart) (vigencia, reconexión, periódica, sin conexión, peticiones simultáneas, fallos y reintentos con backoff) |
 | Errores y reintentos | [remote_failure_test.dart](test/core/remote_failure_test.dart) (clasificación de fallos), [retry_policy_test.dart](test/core/retry_policy_test.dart) (esperas y máximo de intentos) |
 
@@ -425,8 +457,7 @@ Estado actual: análisis sin problemas y **59 pruebas** en verde.
 ## Limitaciones conocidas
 
 - **Funcionalidades de la entrega final:** detalle completo, favoritos en la
-  interfaz (el repositorio persistente ya existe), búsqueda, filtros,
-  ordenación y trivia.
+  interfaz (el repositorio persistente ya existe) y trivia.
 - **Reintentos en memoria:** si el sistema cierra la app durante una espera,
   el ciclo de reintentos se pierde y lo retoma el siguiente arranque.
   `Retry-After` solo se admite en segundos.
@@ -436,8 +467,8 @@ Estado actual: análisis sin problemas y **59 pruebas** en verde.
   cerrada, no en vivo.
 - **Registros ajenos a PokéAPI:** una fila con un ID inexistente en PokéAPI no
   se borra en la comprobación.
-- **Lectura del catálogo:** cada cambio relee el catálogo completo; es
-  suficiente para ~1 000 Pokémon.
+- **Lectura del catálogo:** cada cambio repite la búsqueda completa; con 1 025
+  Pokémon tarda menos de 50 ms.
 - **Caché de imágenes:** si Android vacía la carpeta de caché por falta de
   espacio, las imágenes se vuelven a descargar en la siguiente sincronización.
 - **Gestión de estado:** `Stream` y `StreamBuilder` en lugar de Riverpod o
@@ -477,3 +508,4 @@ reconocer y evitar malas prácticas en el código. También la utilizamos para l
 | KAN-18 / PKD-12 | Fallos de dominio por tipo, reintentos con backoff exponencial (4 intentos: 2, 4 y 8 s), estado de error en `sync_metadata` y mensajes de error específicos en el catálogo |
 | KAN-20 / PKD-14 | Indicador con procedencia de los datos separada de la conexión, tiempo mínimo de «Sincronizando…», comprobación inmediata tras un fallo y dirección de PokéAPI configurable |
 | KAN-19 / PKD-13 | Comparación por campos con PokéAPI y restauración al iniciar, reconectar, abrir un detalle y cada 15 min; consulta 49 veces más liviana; `tool/db_inspector.sh` |
+| KAN-28 / PKD-22 | Búsqueda con espera de 400 ms, filtros por tipo y generación, orden por número, nombre o total, aviso de catálogo parcial con «Descargar todo»; esquema 2 |

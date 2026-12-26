@@ -7,6 +7,7 @@ import '../../../core/data/sync_log.dart';
 import '../../../core/domain/pokemon_id.dart';
 import '../../../core/domain/sync_failure.dart';
 import '../domain/catalog_repository.dart';
+import '../domain/catalog_query.dart';
 import '../domain/catalog_snapshot.dart';
 import '../domain/pokemon_summary.dart';
 import 'catalog_image_prefetcher.dart';
@@ -48,7 +49,9 @@ final class ObservableCatalogRepository implements CatalogRepository {
   Future<void> _pending = Future.value();
 
   @override
-  Stream<CatalogSnapshot> watchCatalog() => local.watchCatalog();
+  Stream<CatalogSnapshot> watchCatalog([
+    CatalogQuery query = const CatalogQuery(),
+  ]) => local.watchCatalog(query);
 
   @override
   Stream<PokemonSummary?> watchPokemon(PokemonId id) => local.watchPokemon(id);
@@ -61,6 +64,30 @@ final class ObservableCatalogRepository implements CatalogRepository {
     final offset = await local.readNextOffset();
     if (offset != null) await _guard(() => _downloadPage(offset));
   });
+
+  @override
+  Future<void> loadRemaining() => _enqueue(
+    () => _guard(() async {
+      var offset = await local.readNextOffset();
+      while (offset != null) {
+        final page = await remote.fetchPage(
+          offset: offset,
+          pageSize: verificationBatch,
+        );
+        _report(
+          await local.upsertPage(
+            items: page.items,
+            nextOffset: page.nextOffset,
+            updatedAt: _now().toUtc(),
+          ),
+        );
+        // Solo sprites (~1 KB cada uno): el arte de 1 025 Pokémon pesa más de
+        // 100 MB y se guarda al verse cada uno.
+        _prefetchImages(page.items.map((p) => p.spriteUrl));
+        offset = page.nextOffset;
+      }
+    }),
+  );
 
   /// No pasa por la cola: escribe un solo registro en su propia transacción y
   /// no usa el desplazamiento, así que no espera a una descarga larga.

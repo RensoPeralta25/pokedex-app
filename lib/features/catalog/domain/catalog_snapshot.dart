@@ -6,9 +6,16 @@ final class CatalogSnapshot {
     required List<PokemonSummary> items,
     required this.hasMore,
     this.lastUpdated,
-  }) : items = List.unmodifiable(items);
+    int? localCount,
+  }) : localCount = localCount ?? items.length,
+       items = List.unmodifiable(items);
 
   final List<PokemonSummary> items;
+
+  /// Pokémon guardados en total, antes de aplicar búsqueda y filtros.
+  final int localCount;
+
+  /// Verdadero mientras el catálogo local sea parcial.
   final bool hasMore;
   final DateTime? lastUpdated;
 }

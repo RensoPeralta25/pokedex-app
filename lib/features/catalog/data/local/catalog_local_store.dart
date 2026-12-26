@@ -1,5 +1,6 @@
 import '../../../../core/domain/pokemon_id.dart';
 import '../../../../core/domain/sync_failure.dart';
+import '../../domain/catalog_query.dart';
 import '../../domain/catalog_snapshot.dart';
 import '../../domain/pokemon_summary.dart';
 import 'catalog_correction.dart';
@@ -7,7 +8,9 @@ import 'catalog_correction.dart';
 /// Operaciones que el adaptador de persistencia de KAN-8 debe proporcionar.
 abstract interface class CatalogLocalStore {
   /// Emite el catálogo actual y los cambios después de cada escritura exitosa.
-  Stream<CatalogSnapshot> watchCatalog();
+  Stream<CatalogSnapshot> watchCatalog([
+    CatalogQuery query = const CatalogQuery(),
+  ]);
 
   /// Emite un Pokémon guardado y sus cambios; null si no existe.
   Stream<PokemonSummary?> watchPokemon(PokemonId id);

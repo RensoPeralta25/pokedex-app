@@ -1,6 +1,7 @@
 import '../../../core/data/demo_value.dart';
 import '../../../core/domain/pokemon_id.dart';
 import '../domain/catalog_repository.dart';
+import '../domain/catalog_query.dart';
 import '../domain/catalog_snapshot.dart';
 import '../domain/pokemon_summary.dart';
 
@@ -31,7 +32,20 @@ final class DemoCatalogRepository implements CatalogRepository {
   }
 
   @override
-  Stream<CatalogSnapshot> watchCatalog() => _catalog.watch();
+  Stream<CatalogSnapshot> watchCatalog([
+    CatalogQuery query = const CatalogQuery(),
+  ]) => _catalog.watch().map(
+    (catalog) => CatalogSnapshot(
+      items: [
+        for (final pokemon in catalog.items)
+          if (pokemon.name.toLowerCase().contains(query.search.toLowerCase()) &&
+              pokemon.types.toSet().containsAll(query.types))
+            pokemon,
+      ],
+      localCount: catalog.items.length,
+      hasMore: catalog.hasMore,
+    ),
+  );
 
   @override
   Stream<PokemonSummary?> watchPokemon(PokemonId id) => _catalog.watch().map(
@@ -43,6 +57,9 @@ final class DemoCatalogRepository implements CatalogRepository {
 
   @override
   Future<void> refreshPokemon(PokemonId id) async {}
+
+  @override
+  Future<void> loadRemaining() => loadNextPage();
 
   @override
   Future<void> loadNextPage() async {

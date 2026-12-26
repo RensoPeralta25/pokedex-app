@@ -122,6 +122,30 @@ void main() {
     },
   );
 
+  test('descargar todo continúa donde se interrumpió', () async {
+    await repository.refresh();
+    failAtOffset = 120;
+    await expectLater(repository.loadRemaining(), throwsA(isA<SyncFailure>()));
+    expect(await local.readNextOffset(), 120);
+    expect((await counts())['pokemon'], 120);
+
+    failAtOffset = null;
+    await repository.loadRemaining();
+    final snapshot = await repository.watchCatalog().first;
+    expect(snapshot.items, hasLength(total));
+    expect(snapshot.hasMore, isFalse);
+  });
+
+  test('completar columnas nuevas no se registra como corrección', () async {
+    await repository.refresh();
+    await alter('UPDATE pokemon SET generation = NULL, base_stat_total = NULL');
+    await repository.refresh();
+    expect(logs, isEmpty);
+    final pokemon = await repository.watchPokemon(PokemonId(1)).first;
+    expect(pokemon!.generation, 1);
+    expect(pokemon.baseStatTotal, 95);
+  });
+
   test('restaurar no toca favoritos', () async {
     await repository.refresh();
     final favorites = DriftFavoritesRepository(db);
@@ -180,6 +204,11 @@ Map<String, Object> _row(int id) => {
   'id': id,
   'nationalNumber': id,
   'name': 'pokemon-$id',
+  'species': {'generation_id': 1},
+  'stats': [
+    {'base_stat': 45},
+    {'base_stat': 50},
+  ],
   'types': [
     {
       'type': {'name': 'fire'},

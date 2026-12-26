@@ -4,6 +4,7 @@ import '../../../../core/database/app_database.dart';
 import '../../../../core/database/sync_metadata_table.dart';
 import '../../../../core/domain/pokemon_id.dart';
 import '../../../../core/domain/sync_failure.dart';
+import '../../domain/catalog_query.dart';
 import '../../domain/catalog_snapshot.dart';
 import '../../domain/pokemon_summary.dart';
 import 'catalog_correction.dart';
@@ -17,9 +18,11 @@ final class DriftCatalogLocalStore implements CatalogLocalStore {
   final AppDatabase _db;
 
   @override
-  Stream<CatalogSnapshot> watchCatalog() {
+  Stream<CatalogSnapshot> watchCatalog([
+    CatalogQuery query = const CatalogQuery(),
+  ]) {
     // Drift vuelve a emitir esta consulta al confirmarse cualquier escritura
-    // sobre estas tablas; cada emisión relee el catálogo completo.
+    // sobre estas tablas; cada emisión repite la búsqueda.
     final changes = _db.customSelect(
       'SELECT 1',
       readsFrom: {
@@ -28,7 +31,7 @@ final class DriftCatalogLocalStore implements CatalogLocalStore {
         _db.syncMetadataTable,
       },
     );
-    return changes.watch().asyncMap((_) => _readSnapshot());
+    return changes.watch().asyncMap((_) => _readSnapshot(query));
   }
 
   @override
@@ -84,7 +87,14 @@ final class DriftCatalogLocalStore implements CatalogLocalStore {
       final fields = _differences(saved, remote);
       if (fields.isEmpty) continue;
       changed.add(remote);
-      corrections.add(CatalogCorrection(remote.id, fields));
+      // Completar columnas vacías de una versión anterior no es corregir.
+      final altered = [
+        for (final (:text, :wasEmpty) in fields)
+          if (!wasEmpty) text,
+      ];
+      if (altered.isNotEmpty) {
+        corrections.add(CatalogCorrection(remote.id, altered));
+      }
     }
     if (changed.isNotEmpty || metadata != null) {
       await _write(changed, utc, metadata);
@@ -112,7 +122,7 @@ final class DriftCatalogLocalStore implements CatalogLocalStore {
 
   /// Comparación por campos (PS-12). PokéAPI es la autoridad: cualquier
   /// diferencia cuenta, sin importar quién la causó.
-  static List<String> _differences(
+  static List<({String text, bool wasEmpty})> _differences(
     PokemonSummary local,
     PokemonSummary remote,
   ) {
@@ -124,8 +134,11 @@ final class DriftCatalogLocalStore implements CatalogLocalStore {
         ('tipos', types(local), types(remote)),
         ('arte', local.artworkUrl, remote.artworkUrl),
         ('sprite', local.spriteUrl, remote.spriteUrl),
+        ('generación', local.generation, remote.generation),
+        ('total', local.baseStatTotal, remote.baseStatTotal),
       ])
-        if (before != after) '$field: $before → $after',
+        if (before != after)
+          (text: '$field: $before → $after', wasEmpty: before == null),
     ];
   }
 
@@ -152,6 +165,8 @@ final class DriftCatalogLocalStore implements CatalogLocalStore {
             nationalNumber: Value(pokemon.nationalNumber),
             artworkUrl: Value(pokemon.artworkUrl?.toString()),
             spriteUrl: Value(pokemon.spriteUrl?.toString()),
+            generation: Value(pokemon.generation),
+            baseStatTotal: Value(pokemon.baseStatTotal),
             updatedAt: utc,
           ),
       ]);
@@ -191,25 +206,79 @@ final class DriftCatalogLocalStore implements CatalogLocalStore {
   }
 
   /// Se lee en una transacción para no mezclar dos estados de la base.
-  Future<CatalogSnapshot> _readSnapshot() => _db.transaction(() async {
-    final pokemon =
-        await (_db.select(_db.pokemonTable)..orderBy([
-              (row) => OrderingTerm(
-                expression: row.nationalNumber,
-                nulls: NullsOrder.last,
-              ),
-              (row) => OrderingTerm.asc(row.id),
-            ]))
-            .get();
-    final types = await _readTypes(null);
-    final metadata = await _readMetadata();
+  Future<CatalogSnapshot> _readSnapshot(CatalogQuery query) =>
+      _db.transaction(() async {
+        final rows = await _select(query).get();
+        // Sin filtros es más barato leer todos los tipos que listar los IDs.
+        final types = await _readTypes(
+          query.isRestrictive ? [for (final row in rows) row.id] : null,
+        );
+        final metadata = await _readMetadata();
+        final localCount = query.isRestrictive
+            ? await _db.pokemonTable.count().getSingle()
+            : rows.length;
 
-    return CatalogSnapshot(
-      items: [for (final row in pokemon) _toDomain(row, types)],
-      hasMore: metadata?.nextOffset != null,
-      lastUpdated: metadata?.lastSuccessAt?.toUtc(),
+        return CatalogSnapshot(
+          items: [for (final row in rows) _toDomain(row, types)],
+          localCount: localCount,
+          hasMore: metadata?.nextOffset != null,
+          lastUpdated: metadata?.lastSuccessAt?.toUtc(),
+        );
+      });
+
+  /// La búsqueda, los filtros y el orden se resuelven en SQLite (RNF-REN-02).
+  SimpleSelectStatement<$PokemonTableTable, PokemonRow> _select(
+    CatalogQuery query,
+  ) {
+    final statement = _db.select(_db.pokemonTable);
+
+    // PokéAPI usa guiones: «mr mime» debe encontrar «mr-mime».
+    final search = query.search.trim().toLowerCase().replaceAll(
+      RegExp(r'\s+'),
+      '-',
     );
-  });
+    if (search.isNotEmpty) {
+      final escaped = search.replaceAllMapped(
+        RegExp(r'[\\%_]'),
+        (match) => '\\${match[0]}',
+      );
+      statement.where((row) => row.name.like('%$escaped%', escapeChar: r'\'));
+    }
+    if (query.generation case final generation?) {
+      statement.where((row) => row.generation.equals(generation));
+    }
+    for (final type in query.types) {
+      statement.where(
+        (row) => row.id.isInQuery(
+          _db.selectOnly(_db.pokemonTypesTable)
+            ..addColumns([_db.pokemonTypesTable.pokemonId])
+            ..where(_db.pokemonTypesTable.typeName.equals(type)),
+        ),
+      );
+    }
+
+    final mode = query.descending ? OrderingMode.desc : OrderingMode.asc;
+    return statement..orderBy([
+      switch (query.sort) {
+        CatalogSort.number => (row) => OrderingTerm(
+          expression: row.nationalNumber,
+          mode: mode,
+          nulls: NullsOrder.last,
+        ),
+        CatalogSort.name => (row) => OrderingTerm(
+          expression: row.name,
+          mode: mode,
+        ),
+        CatalogSort.statTotal => (row) => OrderingTerm(
+          expression: row.baseStatTotal,
+          mode: mode,
+          nulls: NullsOrder.last,
+        ),
+      },
+      // Desempate estable: dos lecturas iguales dan el mismo orden.
+      (row) => OrderingTerm.asc(row.id),
+    ]);
+  }
 
   Future<Map<int, PokemonSummary>> _readPokemon(List<int> ids) async {
     final rows = await (_db.select(
@@ -245,6 +314,8 @@ final class DriftCatalogLocalStore implements CatalogLocalStore {
     types: types[row.id] ?? const [],
     artworkUrl: _parseUri(row.artworkUrl),
     spriteUrl: _parseUri(row.spriteUrl),
+    generation: row.generation,
+    baseStatTotal: row.baseStatTotal,
   );
 
   Future<SyncMetadataRow?> _readMetadata() => (_db.select(

@@ -61,6 +61,28 @@ class $PokemonTableTable extends PokemonTable
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _generationMeta = const VerificationMeta(
+    'generation',
+  );
+  @override
+  late final GeneratedColumn<int> generation = GeneratedColumn<int>(
+    'generation',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _baseStatTotalMeta = const VerificationMeta(
+    'baseStatTotal',
+  );
+  @override
+  late final GeneratedColumn<int> baseStatTotal = GeneratedColumn<int>(
+    'base_stat_total',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _updatedAtMeta = const VerificationMeta(
     'updatedAt',
   );
@@ -79,6 +101,8 @@ class $PokemonTableTable extends PokemonTable
     nationalNumber,
     artworkUrl,
     spriteUrl,
+    generation,
+    baseStatTotal,
     updatedAt,
   ];
   @override
@@ -125,6 +149,21 @@ class $PokemonTableTable extends PokemonTable
         spriteUrl.isAcceptableOrUnknown(data['sprite_url']!, _spriteUrlMeta),
       );
     }
+    if (data.containsKey('generation')) {
+      context.handle(
+        _generationMeta,
+        generation.isAcceptableOrUnknown(data['generation']!, _generationMeta),
+      );
+    }
+    if (data.containsKey('base_stat_total')) {
+      context.handle(
+        _baseStatTotalMeta,
+        baseStatTotal.isAcceptableOrUnknown(
+          data['base_stat_total']!,
+          _baseStatTotalMeta,
+        ),
+      );
+    }
     if (data.containsKey('updated_at')) {
       context.handle(
         _updatedAtMeta,
@@ -162,6 +201,14 @@ class $PokemonTableTable extends PokemonTable
         DriftSqlType.string,
         data['${effectivePrefix}sprite_url'],
       ),
+      generation: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}generation'],
+      ),
+      baseStatTotal: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}base_stat_total'],
+      ),
       updatedAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}updated_at'],
@@ -181,6 +228,11 @@ class PokemonRow extends DataClass implements Insertable<PokemonRow> {
   final int? nationalNumber;
   final String? artworkUrl;
   final String? spriteUrl;
+
+  /// Desde el esquema 2. Null en filas anteriores hasta la siguiente
+  /// comprobación con PokéAPI.
+  final int? generation;
+  final int? baseStatTotal;
   final DateTime updatedAt;
   const PokemonRow({
     required this.id,
@@ -188,6 +240,8 @@ class PokemonRow extends DataClass implements Insertable<PokemonRow> {
     this.nationalNumber,
     this.artworkUrl,
     this.spriteUrl,
+    this.generation,
+    this.baseStatTotal,
     required this.updatedAt,
   });
   @override
@@ -203,6 +257,12 @@ class PokemonRow extends DataClass implements Insertable<PokemonRow> {
     }
     if (!nullToAbsent || spriteUrl != null) {
       map['sprite_url'] = Variable<String>(spriteUrl);
+    }
+    if (!nullToAbsent || generation != null) {
+      map['generation'] = Variable<int>(generation);
+    }
+    if (!nullToAbsent || baseStatTotal != null) {
+      map['base_stat_total'] = Variable<int>(baseStatTotal);
     }
     map['updated_at'] = Variable<DateTime>(updatedAt);
     return map;
@@ -221,6 +281,12 @@ class PokemonRow extends DataClass implements Insertable<PokemonRow> {
       spriteUrl: spriteUrl == null && nullToAbsent
           ? const Value.absent()
           : Value(spriteUrl),
+      generation: generation == null && nullToAbsent
+          ? const Value.absent()
+          : Value(generation),
+      baseStatTotal: baseStatTotal == null && nullToAbsent
+          ? const Value.absent()
+          : Value(baseStatTotal),
       updatedAt: Value(updatedAt),
     );
   }
@@ -236,6 +302,8 @@ class PokemonRow extends DataClass implements Insertable<PokemonRow> {
       nationalNumber: serializer.fromJson<int?>(json['nationalNumber']),
       artworkUrl: serializer.fromJson<String?>(json['artworkUrl']),
       spriteUrl: serializer.fromJson<String?>(json['spriteUrl']),
+      generation: serializer.fromJson<int?>(json['generation']),
+      baseStatTotal: serializer.fromJson<int?>(json['baseStatTotal']),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
     );
   }
@@ -248,6 +316,8 @@ class PokemonRow extends DataClass implements Insertable<PokemonRow> {
       'nationalNumber': serializer.toJson<int?>(nationalNumber),
       'artworkUrl': serializer.toJson<String?>(artworkUrl),
       'spriteUrl': serializer.toJson<String?>(spriteUrl),
+      'generation': serializer.toJson<int?>(generation),
+      'baseStatTotal': serializer.toJson<int?>(baseStatTotal),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
     };
   }
@@ -258,6 +328,8 @@ class PokemonRow extends DataClass implements Insertable<PokemonRow> {
     Value<int?> nationalNumber = const Value.absent(),
     Value<String?> artworkUrl = const Value.absent(),
     Value<String?> spriteUrl = const Value.absent(),
+    Value<int?> generation = const Value.absent(),
+    Value<int?> baseStatTotal = const Value.absent(),
     DateTime? updatedAt,
   }) => PokemonRow(
     id: id ?? this.id,
@@ -267,6 +339,10 @@ class PokemonRow extends DataClass implements Insertable<PokemonRow> {
         : this.nationalNumber,
     artworkUrl: artworkUrl.present ? artworkUrl.value : this.artworkUrl,
     spriteUrl: spriteUrl.present ? spriteUrl.value : this.spriteUrl,
+    generation: generation.present ? generation.value : this.generation,
+    baseStatTotal: baseStatTotal.present
+        ? baseStatTotal.value
+        : this.baseStatTotal,
     updatedAt: updatedAt ?? this.updatedAt,
   );
   PokemonRow copyWithCompanion(PokemonTableCompanion data) {
@@ -280,6 +356,12 @@ class PokemonRow extends DataClass implements Insertable<PokemonRow> {
           ? data.artworkUrl.value
           : this.artworkUrl,
       spriteUrl: data.spriteUrl.present ? data.spriteUrl.value : this.spriteUrl,
+      generation: data.generation.present
+          ? data.generation.value
+          : this.generation,
+      baseStatTotal: data.baseStatTotal.present
+          ? data.baseStatTotal.value
+          : this.baseStatTotal,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
     );
   }
@@ -292,14 +374,24 @@ class PokemonRow extends DataClass implements Insertable<PokemonRow> {
           ..write('nationalNumber: $nationalNumber, ')
           ..write('artworkUrl: $artworkUrl, ')
           ..write('spriteUrl: $spriteUrl, ')
+          ..write('generation: $generation, ')
+          ..write('baseStatTotal: $baseStatTotal, ')
           ..write('updatedAt: $updatedAt')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode =>
-      Object.hash(id, name, nationalNumber, artworkUrl, spriteUrl, updatedAt);
+  int get hashCode => Object.hash(
+    id,
+    name,
+    nationalNumber,
+    artworkUrl,
+    spriteUrl,
+    generation,
+    baseStatTotal,
+    updatedAt,
+  );
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -309,6 +401,8 @@ class PokemonRow extends DataClass implements Insertable<PokemonRow> {
           other.nationalNumber == this.nationalNumber &&
           other.artworkUrl == this.artworkUrl &&
           other.spriteUrl == this.spriteUrl &&
+          other.generation == this.generation &&
+          other.baseStatTotal == this.baseStatTotal &&
           other.updatedAt == this.updatedAt);
 }
 
@@ -318,6 +412,8 @@ class PokemonTableCompanion extends UpdateCompanion<PokemonRow> {
   final Value<int?> nationalNumber;
   final Value<String?> artworkUrl;
   final Value<String?> spriteUrl;
+  final Value<int?> generation;
+  final Value<int?> baseStatTotal;
   final Value<DateTime> updatedAt;
   const PokemonTableCompanion({
     this.id = const Value.absent(),
@@ -325,6 +421,8 @@ class PokemonTableCompanion extends UpdateCompanion<PokemonRow> {
     this.nationalNumber = const Value.absent(),
     this.artworkUrl = const Value.absent(),
     this.spriteUrl = const Value.absent(),
+    this.generation = const Value.absent(),
+    this.baseStatTotal = const Value.absent(),
     this.updatedAt = const Value.absent(),
   });
   PokemonTableCompanion.insert({
@@ -333,6 +431,8 @@ class PokemonTableCompanion extends UpdateCompanion<PokemonRow> {
     this.nationalNumber = const Value.absent(),
     this.artworkUrl = const Value.absent(),
     this.spriteUrl = const Value.absent(),
+    this.generation = const Value.absent(),
+    this.baseStatTotal = const Value.absent(),
     required DateTime updatedAt,
   }) : name = Value(name),
        updatedAt = Value(updatedAt);
@@ -342,6 +442,8 @@ class PokemonTableCompanion extends UpdateCompanion<PokemonRow> {
     Expression<int>? nationalNumber,
     Expression<String>? artworkUrl,
     Expression<String>? spriteUrl,
+    Expression<int>? generation,
+    Expression<int>? baseStatTotal,
     Expression<DateTime>? updatedAt,
   }) {
     return RawValuesInsertable({
@@ -350,6 +452,8 @@ class PokemonTableCompanion extends UpdateCompanion<PokemonRow> {
       if (nationalNumber != null) 'national_number': nationalNumber,
       if (artworkUrl != null) 'artwork_url': artworkUrl,
       if (spriteUrl != null) 'sprite_url': spriteUrl,
+      if (generation != null) 'generation': generation,
+      if (baseStatTotal != null) 'base_stat_total': baseStatTotal,
       if (updatedAt != null) 'updated_at': updatedAt,
     });
   }
@@ -360,6 +464,8 @@ class PokemonTableCompanion extends UpdateCompanion<PokemonRow> {
     Value<int?>? nationalNumber,
     Value<String?>? artworkUrl,
     Value<String?>? spriteUrl,
+    Value<int?>? generation,
+    Value<int?>? baseStatTotal,
     Value<DateTime>? updatedAt,
   }) {
     return PokemonTableCompanion(
@@ -368,6 +474,8 @@ class PokemonTableCompanion extends UpdateCompanion<PokemonRow> {
       nationalNumber: nationalNumber ?? this.nationalNumber,
       artworkUrl: artworkUrl ?? this.artworkUrl,
       spriteUrl: spriteUrl ?? this.spriteUrl,
+      generation: generation ?? this.generation,
+      baseStatTotal: baseStatTotal ?? this.baseStatTotal,
       updatedAt: updatedAt ?? this.updatedAt,
     );
   }
@@ -390,6 +498,12 @@ class PokemonTableCompanion extends UpdateCompanion<PokemonRow> {
     if (spriteUrl.present) {
       map['sprite_url'] = Variable<String>(spriteUrl.value);
     }
+    if (generation.present) {
+      map['generation'] = Variable<int>(generation.value);
+    }
+    if (baseStatTotal.present) {
+      map['base_stat_total'] = Variable<int>(baseStatTotal.value);
+    }
     if (updatedAt.present) {
       map['updated_at'] = Variable<DateTime>(updatedAt.value);
     }
@@ -404,6 +518,8 @@ class PokemonTableCompanion extends UpdateCompanion<PokemonRow> {
           ..write('nationalNumber: $nationalNumber, ')
           ..write('artworkUrl: $artworkUrl, ')
           ..write('spriteUrl: $spriteUrl, ')
+          ..write('generation: $generation, ')
+          ..write('baseStatTotal: $baseStatTotal, ')
           ..write('updatedAt: $updatedAt')
           ..write(')'))
         .toString();
@@ -1398,6 +1514,14 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     'idx_pokemon_name',
     'CREATE INDEX idx_pokemon_name ON pokemon (name)',
   );
+  late final Index idxPokemonGeneration = Index(
+    'idx_pokemon_generation',
+    'CREATE INDEX idx_pokemon_generation ON pokemon (generation, national_number, id)',
+  );
+  late final Index idxPokemonStatTotal = Index(
+    'idx_pokemon_stat_total',
+    'CREATE INDEX idx_pokemon_stat_total ON pokemon (base_stat_total)',
+  );
   late final Index idxPokemonTypesType = Index(
     'idx_pokemon_types_type',
     'CREATE INDEX idx_pokemon_types_type ON pokemon_types (type_name)',
@@ -1414,6 +1538,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     syncMetadataTable,
     idxPokemonOrder,
     idxPokemonName,
+    idxPokemonGeneration,
+    idxPokemonStatTotal,
     idxPokemonTypesType,
   ];
   @override
@@ -1438,6 +1564,8 @@ typedef $$PokemonTableTableCreateCompanionBuilder =
       Value<int?> nationalNumber,
       Value<String?> artworkUrl,
       Value<String?> spriteUrl,
+      Value<int?> generation,
+      Value<int?> baseStatTotal,
       required DateTime updatedAt,
     });
 typedef $$PokemonTableTableUpdateCompanionBuilder =
@@ -1447,6 +1575,8 @@ typedef $$PokemonTableTableUpdateCompanionBuilder =
       Value<int?> nationalNumber,
       Value<String?> artworkUrl,
       Value<String?> spriteUrl,
+      Value<int?> generation,
+      Value<int?> baseStatTotal,
       Value<DateTime> updatedAt,
     });
 
@@ -1507,6 +1637,16 @@ class $$PokemonTableTableFilterComposer
 
   ColumnFilters<String> get spriteUrl => $composableBuilder(
     column: $table.spriteUrl,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get generation => $composableBuilder(
+    column: $table.generation,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get baseStatTotal => $composableBuilder(
+    column: $table.baseStatTotal,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -1575,6 +1715,16 @@ class $$PokemonTableTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<int> get generation => $composableBuilder(
+    column: $table.generation,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get baseStatTotal => $composableBuilder(
+    column: $table.baseStatTotal,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
     column: $table.updatedAt,
     builder: (column) => ColumnOrderings(column),
@@ -1608,6 +1758,16 @@ class $$PokemonTableTableAnnotationComposer
 
   GeneratedColumn<String> get spriteUrl =>
       $composableBuilder(column: $table.spriteUrl, builder: (column) => column);
+
+  GeneratedColumn<int> get generation => $composableBuilder(
+    column: $table.generation,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get baseStatTotal => $composableBuilder(
+    column: $table.baseStatTotal,
+    builder: (column) => column,
+  );
 
   GeneratedColumn<DateTime> get updatedAt =>
       $composableBuilder(column: $table.updatedAt, builder: (column) => column);
@@ -1672,6 +1832,8 @@ class $$PokemonTableTableTableManager
                 Value<int?> nationalNumber = const Value.absent(),
                 Value<String?> artworkUrl = const Value.absent(),
                 Value<String?> spriteUrl = const Value.absent(),
+                Value<int?> generation = const Value.absent(),
+                Value<int?> baseStatTotal = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
               }) => PokemonTableCompanion(
                 id: id,
@@ -1679,6 +1841,8 @@ class $$PokemonTableTableTableManager
                 nationalNumber: nationalNumber,
                 artworkUrl: artworkUrl,
                 spriteUrl: spriteUrl,
+                generation: generation,
+                baseStatTotal: baseStatTotal,
                 updatedAt: updatedAt,
               ),
           createCompanionCallback:
@@ -1688,6 +1852,8 @@ class $$PokemonTableTableTableManager
                 Value<int?> nationalNumber = const Value.absent(),
                 Value<String?> artworkUrl = const Value.absent(),
                 Value<String?> spriteUrl = const Value.absent(),
+                Value<int?> generation = const Value.absent(),
+                Value<int?> baseStatTotal = const Value.absent(),
                 required DateTime updatedAt,
               }) => PokemonTableCompanion.insert(
                 id: id,
@@ -1695,6 +1861,8 @@ class $$PokemonTableTableTableManager
                 nationalNumber: nationalNumber,
                 artworkUrl: artworkUrl,
                 spriteUrl: spriteUrl,
+                generation: generation,
+                baseStatTotal: baseStatTotal,
                 updatedAt: updatedAt,
               ),
           withReferenceMapper: (p0) => p0

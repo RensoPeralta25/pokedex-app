@@ -30,6 +30,8 @@ final class PokeApiCatalogSource {
     id
     name
     nationalNumber: pokemon_species_id
+    species: pokemonspecy { generation_id }
+    stats: pokemonstats { base_stat }
     types: pokemontypes(order_by: {slot: asc}) {
       type { name }
     }

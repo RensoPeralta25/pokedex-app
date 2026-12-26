@@ -3,6 +3,11 @@ import 'package:drift/drift.dart';
 @DataClassName('PokemonRow')
 @TableIndex(name: 'idx_pokemon_order', columns: {#nationalNumber, #id})
 @TableIndex(name: 'idx_pokemon_name', columns: {#name})
+@TableIndex(
+  name: 'idx_pokemon_generation',
+  columns: {#generation, #nationalNumber, #id},
+)
+@TableIndex(name: 'idx_pokemon_stat_total', columns: {#baseStatTotal})
 class PokemonTable extends Table {
   @override
   String get tableName => 'pokemon';
@@ -13,6 +18,11 @@ class PokemonTable extends Table {
   IntColumn get nationalNumber => integer().nullable()();
   TextColumn get artworkUrl => text().nullable()();
   TextColumn get spriteUrl => text().nullable()();
+
+  /// Desde el esquema 2. Null en filas anteriores hasta la siguiente
+  /// comprobación con PokéAPI.
+  IntColumn get generation => integer().nullable()();
+  IntColumn get baseStatTotal => integer().nullable()();
   DateTimeColumn get updatedAt => dateTime()();
 
   @override
