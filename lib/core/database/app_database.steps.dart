@@ -439,9 +439,310 @@ i1.GeneratedColumn<String> _column_18(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NOT NULL',
     );
+
+final class Schema4 extends i0.VersionedSchema {
+  Schema4({required super.database}) : super(version: 4);
+  @override
+  late final List<i1.DatabaseSchemaEntity> entities = [
+    pokemon,
+    types,
+    pokemonTypes,
+    favorites,
+    syncMetadata,
+    preferences,
+    triviaResults,
+    triviaAnswers,
+    triviaAchievements,
+    idxPokemonOrder,
+    idxPokemonName,
+    idxPokemonGeneration,
+    idxPokemonStatTotal,
+    idxPokemonTypesType,
+    idxTriviaResultsScore,
+  ];
+  late final Shape0 pokemon = Shape0(
+    source: i0.VersionedTable(
+      entityName: 'pokemon',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: ['PRIMARY KEY(id)'],
+      columns: [
+        _column_0,
+        _column_1,
+        _column_2,
+        _column_3,
+        _column_4,
+        _column_5,
+        _column_6,
+        _column_7,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape1 types = Shape1(
+    source: i0.VersionedTable(
+      entityName: 'types',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: ['PRIMARY KEY(name)'],
+      columns: [_column_1],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape2 pokemonTypes = Shape2(
+    source: i0.VersionedTable(
+      entityName: 'pokemon_types',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: ['PRIMARY KEY(pokemon_id, slot)'],
+      columns: [_column_8, _column_9, _column_10],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape3 favorites = Shape3(
+    source: i0.VersionedTable(
+      entityName: 'favorites',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: ['PRIMARY KEY(pokemon_id)'],
+      columns: [_column_11, _column_12],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape4 syncMetadata = Shape4(
+    source: i0.VersionedTable(
+      entityName: 'sync_metadata',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: ['PRIMARY KEY(resource_key)'],
+      columns: [_column_13, _column_14, _column_15, _column_16],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape5 preferences = Shape5(
+    source: i0.VersionedTable(
+      entityName: 'preferences',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: ['PRIMARY KEY("key")'],
+      columns: [_column_17, _column_18],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape6 triviaResults = Shape6(
+    source: i0.VersionedTable(
+      entityName: 'trivia_results',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [],
+      columns: [
+        _column_19,
+        _column_20,
+        _column_21,
+        _column_22,
+        _column_23,
+        _column_24,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape7 triviaAnswers = Shape7(
+    source: i0.VersionedTable(
+      entityName: 'trivia_answers',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: ['PRIMARY KEY(trivia_result_id, position)'],
+      columns: [_column_25, _column_26, _column_27, _column_28, _column_29],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape8 triviaAchievements = Shape8(
+    source: i0.VersionedTable(
+      entityName: 'trivia_achievements',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: ['PRIMARY KEY("key")'],
+      columns: [_column_17, _column_30],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  final i1.Index idxPokemonOrder = i1.Index(
+    'idx_pokemon_order',
+    'CREATE INDEX idx_pokemon_order ON pokemon (national_number, id)',
+  );
+  final i1.Index idxPokemonName = i1.Index(
+    'idx_pokemon_name',
+    'CREATE INDEX idx_pokemon_name ON pokemon (name)',
+  );
+  final i1.Index idxPokemonGeneration = i1.Index(
+    'idx_pokemon_generation',
+    'CREATE INDEX idx_pokemon_generation ON pokemon (generation, national_number, id)',
+  );
+  final i1.Index idxPokemonStatTotal = i1.Index(
+    'idx_pokemon_stat_total',
+    'CREATE INDEX idx_pokemon_stat_total ON pokemon (base_stat_total)',
+  );
+  final i1.Index idxPokemonTypesType = i1.Index(
+    'idx_pokemon_types_type',
+    'CREATE INDEX idx_pokemon_types_type ON pokemon_types (type_name)',
+  );
+  final i1.Index idxTriviaResultsScore = i1.Index(
+    'idx_trivia_results_score',
+    'CREATE INDEX idx_trivia_results_score ON trivia_results (score, played_at)',
+  );
+}
+
+class Shape6 extends i0.VersionedTable {
+  Shape6({required super.source, required super.alias}) : super.aliased();
+  i1.GeneratedColumn<int> get id =>
+      columnsByName['id']! as i1.GeneratedColumn<int>;
+  i1.GeneratedColumn<int> get score =>
+      columnsByName['score']! as i1.GeneratedColumn<int>;
+  i1.GeneratedColumn<int> get correctAnswers =>
+      columnsByName['correct_answers']! as i1.GeneratedColumn<int>;
+  i1.GeneratedColumn<int> get totalQuestions =>
+      columnsByName['total_questions']! as i1.GeneratedColumn<int>;
+  i1.GeneratedColumn<int> get bestStreak =>
+      columnsByName['best_streak']! as i1.GeneratedColumn<int>;
+  i1.GeneratedColumn<String> get playedAt =>
+      columnsByName['played_at']! as i1.GeneratedColumn<String>;
+}
+
+i1.GeneratedColumn<int> _column_19(String aliasedName) =>
+    i1.GeneratedColumn<int>(
+      'id',
+      aliasedName,
+      false,
+      hasAutoIncrement: true,
+      type: i1.DriftSqlType.int,
+      $customConstraints: 'NOT NULL PRIMARY KEY AUTOINCREMENT',
+    );
+i1.GeneratedColumn<int> _column_20(String aliasedName) =>
+    i1.GeneratedColumn<int>(
+      'score',
+      aliasedName,
+      false,
+      type: i1.DriftSqlType.int,
+      $customConstraints: 'NOT NULL CHECK (score >= 0)',
+    );
+i1.GeneratedColumn<int> _column_21(String aliasedName) =>
+    i1.GeneratedColumn<int>(
+      'correct_answers',
+      aliasedName,
+      false,
+      type: i1.DriftSqlType.int,
+      $customConstraints: 'NOT NULL',
+    );
+i1.GeneratedColumn<int> _column_22(String aliasedName) =>
+    i1.GeneratedColumn<int>(
+      'total_questions',
+      aliasedName,
+      false,
+      type: i1.DriftSqlType.int,
+      $customConstraints: 'NOT NULL',
+    );
+i1.GeneratedColumn<int> _column_23(String aliasedName) =>
+    i1.GeneratedColumn<int>(
+      'best_streak',
+      aliasedName,
+      false,
+      type: i1.DriftSqlType.int,
+      $customConstraints: 'NOT NULL',
+    );
+i1.GeneratedColumn<String> _column_24(String aliasedName) =>
+    i1.GeneratedColumn<String>(
+      'played_at',
+      aliasedName,
+      false,
+      type: i1.DriftSqlType.string,
+      $customConstraints: 'NOT NULL',
+    );
+
+class Shape7 extends i0.VersionedTable {
+  Shape7({required super.source, required super.alias}) : super.aliased();
+  i1.GeneratedColumn<int> get triviaResultId =>
+      columnsByName['trivia_result_id']! as i1.GeneratedColumn<int>;
+  i1.GeneratedColumn<int> get position =>
+      columnsByName['position']! as i1.GeneratedColumn<int>;
+  i1.GeneratedColumn<int> get pokemonId =>
+      columnsByName['pokemon_id']! as i1.GeneratedColumn<int>;
+  i1.GeneratedColumn<int> get selectedId =>
+      columnsByName['selected_id']! as i1.GeneratedColumn<int>;
+  i1.GeneratedColumn<int> get correct =>
+      columnsByName['correct']! as i1.GeneratedColumn<int>;
+}
+
+i1.GeneratedColumn<int> _column_25(String aliasedName) =>
+    i1.GeneratedColumn<int>(
+      'trivia_result_id',
+      aliasedName,
+      false,
+      type: i1.DriftSqlType.int,
+      $customConstraints:
+          'NOT NULL REFERENCES trivia_results(id)ON DELETE CASCADE',
+    );
+i1.GeneratedColumn<int> _column_26(String aliasedName) =>
+    i1.GeneratedColumn<int>(
+      'position',
+      aliasedName,
+      false,
+      type: i1.DriftSqlType.int,
+      $customConstraints: 'NOT NULL',
+    );
+i1.GeneratedColumn<int> _column_27(String aliasedName) =>
+    i1.GeneratedColumn<int>(
+      'pokemon_id',
+      aliasedName,
+      false,
+      type: i1.DriftSqlType.int,
+      $customConstraints: 'NOT NULL',
+    );
+i1.GeneratedColumn<int> _column_28(String aliasedName) =>
+    i1.GeneratedColumn<int>(
+      'selected_id',
+      aliasedName,
+      true,
+      type: i1.DriftSqlType.int,
+      $customConstraints: 'NULL',
+    );
+i1.GeneratedColumn<int> _column_29(String aliasedName) =>
+    i1.GeneratedColumn<int>(
+      'correct',
+      aliasedName,
+      false,
+      type: i1.DriftSqlType.int,
+      $customConstraints: 'NOT NULL CHECK (correct IN (0, 1))',
+    );
+
+class Shape8 extends i0.VersionedTable {
+  Shape8({required super.source, required super.alias}) : super.aliased();
+  i1.GeneratedColumn<String> get key =>
+      columnsByName['key']! as i1.GeneratedColumn<String>;
+  i1.GeneratedColumn<String> get unlockedAt =>
+      columnsByName['unlocked_at']! as i1.GeneratedColumn<String>;
+}
+
+i1.GeneratedColumn<String> _column_30(String aliasedName) =>
+    i1.GeneratedColumn<String>(
+      'unlocked_at',
+      aliasedName,
+      false,
+      type: i1.DriftSqlType.string,
+      $customConstraints: 'NOT NULL',
+    );
 i0.MigrationStepWithVersion migrationSteps({
   required Future<void> Function(i1.Migrator m, Schema2 schema) from1To2,
   required Future<void> Function(i1.Migrator m, Schema3 schema) from2To3,
+  required Future<void> Function(i1.Migrator m, Schema4 schema) from3To4,
 }) {
   return (currentVersion, database) async {
     switch (currentVersion) {
@@ -455,6 +756,11 @@ i0.MigrationStepWithVersion migrationSteps({
         final migrator = i1.Migrator(database, schema);
         await from2To3(migrator, schema);
         return 3;
+      case 3:
+        final schema = Schema4(database: database);
+        final migrator = i1.Migrator(database, schema);
+        await from3To4(migrator, schema);
+        return 4;
       default:
         throw ArgumentError.value('Unknown migration from $currentVersion');
     }
@@ -464,6 +770,11 @@ i0.MigrationStepWithVersion migrationSteps({
 i1.OnUpgrade stepByStep({
   required Future<void> Function(i1.Migrator m, Schema2 schema) from1To2,
   required Future<void> Function(i1.Migrator m, Schema3 schema) from2To3,
+  required Future<void> Function(i1.Migrator m, Schema4 schema) from3To4,
 }) => i0.VersionedSchema.stepByStepHelper(
-  step: migrationSteps(from1To2: from1To2, from2To3: from2To3),
+  step: migrationSteps(
+    from1To2: from1To2,
+    from2To3: from2To3,
+    from3To4: from3To4,
+  ),
 );

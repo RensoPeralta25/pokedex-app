@@ -57,6 +57,7 @@ class _AppShellState extends State<AppShell> {
         FavoritesPage(repository: widget.dependencies.favorites),
         TriviaPage(
           source: widget.dependencies.trivia,
+          progress: widget.dependencies.triviaProgress,
           preferences: widget.dependencies.preferences,
           active: _selectedIndex == _triviaTab,
           onOpenCatalog: () => setState(() => _selectedIndex = 0),

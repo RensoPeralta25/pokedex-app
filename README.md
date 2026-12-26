@@ -263,7 +263,13 @@ created_at (UTC)                   last_success_at (UTC)
                                    next_offset (>= 0 o NULL)
 preferences                        status
 key PK
-value
+value                              trivia_results ───< trivia_answers
+                                   id PK               trivia_result_id FK (cascade)
+trivia_achievements                score               position
+key PK                             correct_answers     pokemon_id (sin FK)
+unlocked_at (UTC)                  total_questions     selected_id
+                                   best_streak         correct
+                                   played_at (UTC)     PK (trivia_result_id, position)
 ```
 
 | Tabla | Para qué | Archivo |
@@ -273,6 +279,8 @@ value
 | `pokemon_types` | Relación Pokémon–tipo; `slot` conserva el orden de PokéAPI | mismo archivo |
 | `favorites` | Favoritos del usuario | [favorites_table.dart](lib/features/favorites/data/local/favorites_table.dart) |
 | `preferences` | Preferencias del usuario por clave | [preferences_table.dart](lib/core/database/preferences_table.dart) |
+| `trivia_results`, `trivia_answers` | Partidas terminadas y sus respuestas | [trivia_tables.dart](lib/features/trivia/data/local/trivia_tables.dart) |
+| `trivia_achievements` | Logros conseguidos y su fecha | mismo archivo |
 | `sync_metadata` | Última actualización exitosa y siguiente página por recurso | [sync_metadata_table.dart](lib/core/database/sync_metadata_table.dart) |
 
 **Índices (RNF-REN-02)**
@@ -284,6 +292,7 @@ value
 | `idx_pokemon_types_type` | `pokemon_types(type_name)` | Filtro por tipo (RF-FIL-01) |
 | `idx_pokemon_generation` | `pokemon(generation, national_number, id)` | Filtro por generación, ya en orden de número (RF-FIL-01) |
 | `idx_pokemon_stat_total` | `pokemon(base_stat_total)` | Orden por total de estadísticas (RF-FIL-03) |
+| `idx_trivia_results_score` | `trivia_results(score, played_at)` | Ranking de la trivia (RF-TRV-03) |
 
 Una prueba comprueba con `EXPLAIN QUERY PLAN` que cada consulta usa su índice.
 La búsqueda es por parte del nombre (`LIKE '%texto%'`), que no puede usar un
@@ -311,6 +320,7 @@ La búsqueda es por parte del nombre (`LIKE '%texto%'`), que no puede usar un
 | 1 | Catálogo, favoritos y metadatos |
 | 2 | `generation`, `base_stat_total` y sus índices (KAN-28) |
 | 3 | `preferences` (KAN-29) |
+| 4 | `trivia_results`, `trivia_answers`, `trivia_achievements` (KAN-32) |
 
 Las pruebas migran desde cada versión anterior y comprueban que una base v1 con
 datos los conserva. Cada versión publicada se exporta a
@@ -380,6 +390,18 @@ para jugar.
 - **Tiempo.** Se detiene al cambiar de pestaña o salir de la app y sigue al
   volver. Un segundo toque o un toque tardío no cambia la respuesta.
 - **Datos insuficientes.** Explica cuántos Pokémon faltan y lleva al catálogo.
+- **Ranking (RF-TRV-03).** Las 10 mejores partidas. Cada partida se guarda al
+  responder la última pregunta, con sus respuestas y logros en una transacción.
+- **Logros (RF-TRV-04).** Uno conseguido no se pierde:
+
+| Logro | Umbral |
+|---|---|
+| Primer encuentro | Terminar 1 partida |
+| En racha | 5 aciertos seguidos en una partida |
+| Entrenador veloz | 1 000 puntos en una partida |
+| Vista perfecta | Una partida sin fallos |
+| Veterano | 10 partidas |
+| Profesor Pokémon | 50 aciertos en total |
 
 ## Gestión de conectividad
 
@@ -478,7 +500,7 @@ Estado actual: análisis sin problemas y **59 pruebas** en verde.
 | Restauración (PA-13, PA-16) | [catalog_restore_test.dart](test/data/local/catalog_restore_test.dart) |
 | Búsqueda, filtros y orden | [catalog_query_test.dart](test/data/local/catalog_query_test.dart) (SQL e índices), [catalog_search_test.dart](test/catalog_search_test.dart) (pantalla) |
 | Preferencias de exploración | [exploration_preferences_test.dart](test/exploration_preferences_test.dart) |
-| Trivia | [trivia_game_test.dart](test/trivia/trivia_game_test.dart) (reglas), [local_trivia_source_test.dart](test/trivia/local_trivia_source_test.dart) (Pokémon jugables), [trivia_page_test.dart](test/trivia/trivia_page_test.dart) (partida completa, tiempo, idiomas) |
+| Trivia | [trivia_game_test.dart](test/trivia/trivia_game_test.dart) (reglas), [local_trivia_source_test.dart](test/trivia/local_trivia_source_test.dart) (Pokémon jugables), [trivia_page_test.dart](test/trivia/trivia_page_test.dart) (partida completa, tiempo, idiomas), [drift_trivia_progress_test.dart](test/data/local/drift_trivia_progress_test.dart) (ranking y logros persistentes) |
 | Política de sincronización | [catalog_sync_coordinator_test.dart](test/catalog_sync_coordinator_test.dart) (vigencia, reconexión, periódica, sin conexión, peticiones simultáneas, fallos y reintentos con backoff) |
 | Errores y reintentos | [remote_failure_test.dart](test/core/remote_failure_test.dart) (clasificación de fallos), [retry_policy_test.dart](test/core/retry_policy_test.dart) (esperas y máximo de intentos) |
 
@@ -550,3 +572,4 @@ reconocer y evitar malas prácticas en el código. También la utilizamos para l
 | KAN-29 / PKD-23 | Búsqueda, filtros y orden restaurados tras el cierre completo; esquema 3 |
 | KAN-30 / PKD-24 | Reglas de la trivia sin widgets ni red: preguntas, tiempo, puntuación, final y mínimo de Pokémon para jugar |
 | KAN-31 / PKD-25 | Interfaz de la trivia en español e inglés: silueta, cuenta regresiva, respuesta única, pausa y mensaje de datos insuficientes |
+| KAN-32 / PKD-26 | Partidas, ranking y seis logros persistentes, separados del catálogo; esquema 4 |
