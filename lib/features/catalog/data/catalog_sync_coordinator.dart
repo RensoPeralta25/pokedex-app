@@ -1,6 +1,10 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
+
 import '../../../core/domain/connectivity_service.dart';
+import '../../../core/domain/retry_policy.dart';
+import '../../../core/domain/sync_failure.dart';
 import '../domain/catalog_repository.dart';
 import '../domain/catalog_snapshot.dart';
 import '../domain/catalog_sync.dart';
@@ -11,15 +15,19 @@ import '../domain/catalog_sync_trigger.dart';
 ///
 /// Reúne en un solo lugar los disparadores de PKD-11: arranque, reconexión,
 /// revisión periódica, regreso del segundo plano, apertura del detalle y
-/// petición del usuario.
+/// petición del usuario. Tras un fallo transitorio programa reintentos con
+/// backoff exponencial según [retryPolicy] (PKD-12).
 final class CatalogSyncCoordinator implements CatalogSync {
   CatalogSyncCoordinator({
     required this.repository,
     required this.connectivity,
     this.staleness = const Duration(minutes: 15),
     this.period = const Duration(minutes: 15),
+    this.retryPolicy = const RetryPolicy(),
     DateTime Function()? now,
-  }) : _now = now ?? DateTime.now;
+    void Function(String message)? log,
+  }) : _now = now ?? DateTime.now,
+       _log = log ?? _debugLog;
 
   final CatalogRepository repository;
   final ConnectivityService connectivity;
@@ -31,7 +39,14 @@ final class CatalogSyncCoordinator implements CatalogSync {
   /// Cada cuánto se reevalúa la vigencia mientras la aplicación está activa.
   final Duration period;
 
+  /// Cuántas veces y con qué espera se reintenta un fallo transitorio.
+  final RetryPolicy retryPolicy;
+
   final DateTime Function() _now;
+
+  /// Registro de intentos y reintentos; en depuración sale por consola
+  /// (evidencia de PA-08).
+  final void Function(String message) _log;
 
   final _ready = Completer<void>();
   StreamSubscription<ConnectivityStatus>? _status;
@@ -40,6 +55,10 @@ final class CatalogSyncCoordinator implements CatalogSync {
   ConnectivityStatus _current = ConnectivityStatus.unknown;
   DateTime? _lastSuccessAt;
   Future<void>? _inFlight;
+  Timer? _retryTimer;
+
+  /// Intentos fallidos seguidos en el ciclo actual.
+  int _failures = 0;
   bool _started = false;
   bool _disposed = false;
 
@@ -89,7 +108,29 @@ final class CatalogSyncCoordinator implements CatalogSync {
     // Se comprueba después del await: dos disparadores pueden coincidir.
     final pending = _inFlight;
     if (pending != null) return pending;
+
+    // El usuario y la reconexión empiezan un ciclo nuevo de inmediato; los
+    // demás disparadores no adelantan un reintento ya programado.
+    final startsCycle = _startsNewCycle(trigger);
+    if (_retryTimer != null) {
+      if (!startsCycle) return;
+      _cancelRetry();
+    }
+    if (startsCycle) _failures = 0;
     if (!_shouldSync(trigger)) return;
+    return _attempt(trigger.name);
+  }
+
+  static bool _startsNewCycle(CatalogSyncTrigger trigger) =>
+      trigger == CatalogSyncTrigger.manual ||
+      trigger == CatalogSyncTrigger.reconnect;
+
+  /// Ejecuta un intento de descarga y, si falla, decide el reintento.
+  Future<void> _attempt(String reason) {
+    _log(
+      'Sincronizando catálogo ($reason, '
+      'intento ${_failures + 1} de ${retryPolicy.maxAttempts})',
+    );
 
     // La descarga queda registrada antes de su primer await, así que ninguna
     // solicitud posterior inicia otra. Se libera en el `finally`, antes de que
@@ -101,12 +142,74 @@ final class CatalogSyncCoordinator implements CatalogSync {
         // `Future.sync` convierte un error inmediato en un Future fallido: así
         // el `finally` corre siempre después de registrar la descarga.
         await Future<void>.sync(repository.refresh);
+        _failures = 0;
+        _log('Catálogo sincronizado');
+      } catch (error) {
+        _failures++;
+        _scheduleRetry(error);
+        rethrow;
       } finally {
         if (identical(_inFlight, refresh)) _inFlight = null;
       }
     }();
     _inFlight = refresh;
     return refresh;
+  }
+
+  /// Programa el siguiente intento si el fallo es transitorio y quedan
+  /// intentos en el ciclo. Si no, el ciclo termina y se espera al próximo
+  /// disparador (reconexión, revisión periódica o pedido del usuario).
+  void _scheduleRetry(Object error) {
+    if (_disposed) return;
+    final failure = error is SyncFailure ? error : null;
+    final kind = failure?.kind.name ?? '${error.runtimeType}';
+
+    if (failure?.kind == SyncFailureKind.noConnection) {
+      _failures = 0;
+      _log('Fallo ($kind): se reanudará al recuperar la conexión');
+      return;
+    }
+    if (failure == null || !failure.isRetryable) {
+      _failures = 0;
+      _log('Fallo ($kind): no es transitorio, no se reintenta');
+      return;
+    }
+
+    final nextAttempt = _failures + 1;
+    final delay = retryPolicy.delayBefore(
+      nextAttempt,
+      retryAfter: failure.retryAfter,
+    );
+    if (delay == null) {
+      _failures = 0;
+      _log(
+        'Fallo ($kind): se alcanzó el límite de '
+        '${retryPolicy.maxAttempts} intentos',
+      );
+      return;
+    }
+    _log(
+      'Fallo ($kind): intento $nextAttempt de ${retryPolicy.maxAttempts} '
+      'en ${delay.inMilliseconds} ms',
+    );
+    _retryTimer = Timer(delay, _retry);
+  }
+
+  void _retry() {
+    _retryTimer = null;
+    if (_disposed || _inFlight != null) return;
+    // Sin red no tiene sentido intentar: la reconexión abrirá otro ciclo.
+    if (_current == ConnectivityStatus.offline) {
+      _failures = 0;
+      _log('Reintento cancelado: sin conexión, se espera la reconexión');
+      return;
+    }
+    unawaited(_attempt('reintento').catchError((Object _) {}));
+  }
+
+  void _cancelRetry() {
+    _retryTimer?.cancel();
+    _retryTimer = null;
   }
 
   /// Variante para los disparadores automáticos, que no tienen a quién
@@ -154,8 +257,11 @@ final class CatalogSyncCoordinator implements CatalogSync {
     _disposed = true;
     _timer?.cancel();
     _timer = null;
+    _cancelRetry();
     if (!_ready.isCompleted) _ready.complete();
     await _status?.cancel();
     await _snapshots?.cancel();
   }
+
+  static void _debugLog(String message) => debugPrint('[sync] $message');
 }

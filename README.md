@@ -173,8 +173,11 @@ por número nacional e ID.
 **Errores.** [`PokeApiGraphqlClient`](lib/features/catalog/data/remote/poke_api_graphql_client.dart)
 limita la petición completa a **15 s** y cierra la conexión al terminar.
 Rechaza HTTP distinto de 200, JSON inválido y respuestas con `errors`, aunque
-traigan datos parciales. El diferenciado completo de errores (RNF-RES-05) es de
-la entrega final.
+traigan datos parciales. Cada fallo se traduce a un tipo de dominio
+(`noConnection`, `timeout`, `serviceUnavailable`, `rateLimited`, `graphql`,
+`partialResponse`, `invalidResponse`) que decide si se reintenta; ver
+[Sincronización](#sincronización) y
+[ADR-0004](docs/adr/0004-errores-y-reintentos.md).
 
 ## Sincronización
 
@@ -201,6 +204,17 @@ decide **cuándo** se actualiza el catálogo; `refresh()` del repositorio resuel
   precargan en segundo plano.
 - **Sin sincronizaciones duplicadas por recurso (RNF-RES-03).** Las peticiones
   que coinciden con una descarga en curso la comparten en lugar de iniciar otra.
+- **Reintentos con backoff (RNF-RES-02, OF-15).** Un fallo transitorio
+  (timeout, HTTP 5xx, HTTP 429, respuesta parcial) se reintenta hasta **4
+  intentos** con esperas de **2, 4 y 8 s** (o el `Retry-After` del servicio).
+  Sin conexión no se reintenta: se reanuda al reconectar. «Reintentar» y la
+  reconexión no esperan el backoff. Cada intento se registra en consola con el
+  prefijo `[sync]`.
+- **Interrupciones (PS-07).** La página se guarda completa o no se guarda; la
+  operación interrumpida se **reinicia** (página 1 o el `next_offset`
+  guardado) sin duplicar registros.
+- **Estado de error persistido (PS-10).** `sync_metadata.status` guarda
+  `success` o `failed:<tipo>` sin tocar la fecha ni el desplazamiento.
 
 - **Sin solicitudes concurrentes (RNF-RES-03).** `ObservableCatalogRepository`
   serializa `refresh()` y `loadNextPage()` en una cola: cada operación lee el
@@ -372,7 +386,8 @@ Estado actual: análisis sin problemas y **59 pruebas** en verde.
 | Base local | [app_database_test.dart](test/data/local/app_database_test.dart), [drift_catalog_local_store_test.dart](test/data/local/drift_catalog_local_store_test.dart) (sin duplicados, reversión), [drift_favorites_repository_test.dart](test/data/local/drift_favorites_repository_test.dart), [database_persistence_test.dart](test/data/local/database_persistence_test.dart) (reapertura), [migration_test.dart](test/drift/app_database/migration_test.dart) |
 | Conectividad | [api_connectivity_service_test.dart](test/core/api_connectivity_service_test.dart), [graphql_health_check_test.dart](test/core/graphql_health_check_test.dart), [sync_activity_tracker_test.dart](test/core/sync_activity_tracker_test.dart), [connectivity_indicator_test.dart](test/app/connectivity_indicator_test.dart) |
 | Pantalla del catálogo e imágenes | [catalog_page_test.dart](test/catalog_page_test.dart), [catalog_image_prefetcher_test.dart](test/catalog_image_prefetcher_test.dart) |
-| Política de sincronización | [catalog_sync_coordinator_test.dart](test/catalog_sync_coordinator_test.dart) (vigencia, reconexión, periódica, sin conexión, peticiones simultáneas, fallos) |
+| Política de sincronización | [catalog_sync_coordinator_test.dart](test/catalog_sync_coordinator_test.dart) (vigencia, reconexión, periódica, sin conexión, peticiones simultáneas, fallos y reintentos con backoff) |
+| Errores y reintentos | [remote_failure_test.dart](test/core/remote_failure_test.dart) (clasificación de fallos), [retry_policy_test.dart](test/core/retry_policy_test.dart) (esperas y máximo de intentos) |
 
 **Pruebas manuales en dispositivo (Samsung Galaxy A34, Android 14)**
 
@@ -388,9 +403,9 @@ Estado actual: análisis sin problemas y **59 pruebas** en verde.
 - **Funcionalidades de la entrega final:** detalle completo, favoritos en la
   interfaz (el repositorio persistente ya existe), búsqueda, filtros,
   ordenación y trivia.
-- **Resiliencia:** sin reintentos automáticos con backoff (RNF-RES-02) ni
-  manejo diferenciado de limitación de tasa; `sync_metadata.status` solo
-  registra `success`.
+- **Reintentos en memoria:** si el sistema cierra la app durante una espera,
+  el ciclo de reintentos se pierde y lo retoma el siguiente arranque.
+  `Retry-After` solo se admite en segundos.
 - **PA-08:** no hay todavía un mecanismo documentado para simular la API caída
   con red activa.
 - **OF-19 a OF-21:** la restauración de datos del catálogo alterados
@@ -411,6 +426,7 @@ Estado actual: análisis sin problemas y **59 pruebas** en verde.
 | [ADR-0001](docs/adr/0001-persistencia-drift.md) | SQLite con Drift como persistencia local |
 | [ADR-0002](docs/adr/0002-disponibilidad-graphql.md) | Detectar la disponibilidad real con una consulta GraphQL |
 | [ADR-0003](docs/adr/0003-sincronizacion-del-catalogo.md) | Coordinar en un solo lugar cuándo se sincroniza el catálogo |
+| [ADR-0004](docs/adr/0004-errores-y-reintentos.md) | Clasificar los fallos y reintentar con backoff exponencial |
 
 ## Uso de herramientas de IA
 
@@ -433,3 +449,4 @@ reconocer y evitar malas prácticas en el código. También la utilizamos para l
 | KAN-14 / PKD-08 | Caché de imágenes en disco y precarga para uso sin conexión |
 | KAN-15 / PKD-09 | Esta documentación y los ADR |
 | KAN-17 / PKD-11 | Coordinador de sincronización: arranque, reconexión, revisión periódica, regreso del segundo plano, apertura del detalle y actualización manual (arrastrar hacia abajo); vigencia de 15 min y peticiones simultáneas unidas |
+| KAN-18 / PKD-12 | Fallos de dominio por tipo, reintentos con backoff exponencial (4 intentos: 2, 4 y 8 s), estado de error en `sync_metadata` y mensajes de error específicos en el catálogo |

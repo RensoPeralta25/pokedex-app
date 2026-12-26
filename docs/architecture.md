@@ -161,3 +161,17 @@ Los acuerdos completos, con la tabla de disparadores, las cifras de vigencia y
 frecuencia, el reparto entre carga inicial y descarga bajo demanda y los límites
 conocidos, están en
 [ADR-0003](adr/0003-sincronizacion-del-catalogo.md).
+
+## KAN-18 / PKD-12 — Errores y reintentos
+
+`ObservableCatalogRepository` traduce cualquier fallo con `toSyncFailure`
+(`core/data/remote_failure.dart`) antes de devolverlo, y registra su tipo en
+`sync_metadata.status`. Así la presentación y el coordinador solo conocen
+`SyncFailure` (`core/domain`), nunca `dart:io` ni Drift.
+
+`CatalogSyncCoordinator` usa `RetryPolicy` para programar reintentos de los
+fallos transitorios: 4 intentos con esperas de 2, 4 y 8 s. El primer fallo
+llega de inmediato a quien lo pidió; los reintentos corren en segundo plano y
+se cancelan si el usuario pulsa «Reintentar» o si vuelve la conexión, que abren
+un ciclo nuevo. Los detalles están en
+[ADR-0004](adr/0004-errores-y-reintentos.md).

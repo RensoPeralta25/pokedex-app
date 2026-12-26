@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:dart_final_project/core/database/app_database.dart';
+import 'package:dart_final_project/core/domain/sync_failure.dart';
 import 'package:dart_final_project/features/catalog/data/local/drift_catalog_local_store.dart';
 import 'package:dart_final_project/features/catalog/data/observable_catalog_repository.dart';
 import 'package:dart_final_project/features/catalog/data/remote/poke_api_catalog_source.dart';
@@ -75,11 +76,26 @@ void main() {
       };
       final failedAt = now.add(const Duration(minutes: 1));
       now = failedAt;
-      await expectLater(repository.loadNextPage(), throwsFormatException);
+      await expectLater(
+        repository.loadNextPage(),
+        throwsA(
+          isA<SyncFailure>().having(
+            (failure) => failure.kind,
+            'kind',
+            SyncFailureKind.invalidResponse,
+          ),
+        ),
+      );
       final afterFailure = await repository.watchCatalog().first;
       expect(afterFailure.items.map((p) => p.id), saved.items.map((p) => p.id));
       expect(afterFailure.lastUpdated, saved.lastUpdated);
       expect(await local.readNextOffset(), 20);
+      // El fallo queda registrado sin tocar la fecha ni el desplazamiento.
+      final failedMetadata = await db.select(db.syncMetadataTable).getSingle();
+      expect(failedMetadata.status, 'failed:invalidResponse');
+      // Drift devuelve hora local; se compara el mismo instante en UTC.
+      expect(failedMetadata.lastSuccessAt?.toUtc(), saved.lastUpdated);
+      expect(failedMetadata.nextOffset, 20);
 
       response = valid;
       await repository.loadNextPage();
@@ -88,11 +104,25 @@ void main() {
       expect(updated.items[19].name, 'actualizado');
       expect(updated.lastUpdated, failedAt);
       expect(updated.hasMore, isFalse);
+      final recovered = await db.select(db.syncMetadataTable).getSingle();
+      expect(recovered.status, 'success');
 
       await repository.loadNextPage();
       expect(offsets, [0, 20, 20]);
     },
   );
+
+  test('un fallo antes de la primera descarga deja la base vacía', () async {
+    response = (_) => throw TimeoutException('Sin respuesta');
+    await expectLater(repository.refresh(), throwsA(isA<SyncFailure>()));
+
+    final snapshot = await repository.watchCatalog().first;
+    expect(snapshot.items, isEmpty);
+    expect(snapshot.lastUpdated, isNull);
+    expect(snapshot.hasMore, isFalse);
+    final metadata = await db.select(db.syncMetadataTable).getSingle();
+    expect(metadata.status, 'failed:timeout');
+  });
 
   test(
     'la paginación espera a refresh y usa el desplazamiento guardado',

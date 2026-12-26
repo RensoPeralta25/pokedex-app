@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:dart_final_project/core/data/demo_value.dart';
+import 'package:dart_final_project/core/domain/sync_failure.dart';
 import 'package:dart_final_project/features/catalog/data/local/catalog_local_store.dart';
 import 'package:dart_final_project/features/catalog/data/observable_catalog_repository.dart';
 import 'package:dart_final_project/features/catalog/data/remote/poke_api_catalog_source.dart';
@@ -74,13 +75,20 @@ void main() {
         },
       };
       now = now.add(const Duration(minutes: 1));
-      await expectLater(repository.loadNextPage(), throwsFormatException);
+      await expectLater(
+        repository.loadNextPage(),
+        _throwsFailure(SyncFailureKind.invalidResponse),
+      );
       expect(await repository.watchCatalog().first, same(saved));
       expect(await local.readNextOffset(), 20);
+      expect(local.recordedFailures, [SyncFailureKind.invalidResponse]);
 
       response = valid;
       local.failWrite = true;
-      await expectLater(repository.loadNextPage(), throwsStateError);
+      await expectLater(
+        repository.loadNextPage(),
+        _throwsFailure(SyncFailureKind.unexpected),
+      );
       expect(await repository.watchCatalog().first, same(saved));
       expect(await local.readNextOffset(), 20);
 
@@ -95,6 +103,34 @@ void main() {
       expect(offsets, [0, 20, 20, 20]);
     },
   );
+
+  test('traduce timeouts y respuestas parciales sin tocar la vista', () async {
+    await repository.refresh();
+    final saved = await repository.watchCatalog().first;
+
+    response = (_) => throw TimeoutException('Sin respuesta');
+    await expectLater(
+      repository.refresh(),
+      _throwsFailure(SyncFailureKind.timeout),
+    );
+
+    response = (offset) => {
+      ..._response([_row(offset + 1, name: 'a-medias')]),
+      'errors': [
+        {'message': 'Fallo parcial'},
+      ],
+    };
+    await expectLater(
+      repository.refresh(),
+      _throwsFailure(SyncFailureKind.partialResponse),
+    );
+
+    expect(await repository.watchCatalog().first, same(saved));
+    expect(local.recordedFailures, [
+      SyncFailureKind.timeout,
+      SyncFailureKind.partialResponse,
+    ]);
+  });
 
   test(
     'la paginación espera la actualización y usa el cursor guardado',
@@ -119,6 +155,9 @@ void main() {
   );
 }
 
+Matcher _throwsFailure(SyncFailureKind kind) =>
+    throwsA(isA<SyncFailure>().having((failure) => failure.kind, 'kind', kind));
+
 Map<String, dynamic> _response(List<Map<String, Object>> rows) => {
   'data': {'pokemon': rows},
 };
@@ -141,6 +180,7 @@ final class _MemoryCatalogStore implements CatalogLocalStore {
   bool failWrite = false;
   Future<void>? pendingWrite;
   final writeStarted = Completer<void>();
+  final recordedFailures = <SyncFailureKind>[];
 
   @override
   Stream<CatalogSnapshot> watchCatalog() => _catalog.watch();
@@ -170,6 +210,11 @@ final class _MemoryCatalogStore implements CatalogLocalStore {
         lastUpdated: updatedAt,
       ),
     );
+  }
+
+  @override
+  Future<void> recordSyncFailure(SyncFailureKind kind) async {
+    recordedFailures.add(kind);
   }
 
   Future<void> dispose() => _catalog.dispose();

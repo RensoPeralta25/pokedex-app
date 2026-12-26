@@ -15,7 +15,7 @@ Future<ConnectivityStatus> checkGraphqlService(
         ? ConnectivityStatus.online
         : ConnectivityStatus.serviceUnavailable;
   } on SocketException catch (error) {
-    return _isNetworkMissing(error)
+    return isNetworkMissing(error)
         ? ConnectivityStatus.offline
         : ConnectivityStatus.serviceUnavailable;
   } on Object {
@@ -40,8 +40,8 @@ Future<bool> _query(HttpClient client, Uri endpoint) async {
 }
 
 /// Sin DNS o sin ruta es falta de Internet; otros fallos de socket son del
-/// servicio.
-bool _isNetworkMissing(SocketException error) {
+/// servicio. También lo usa la traducción de errores de sincronización.
+bool isNetworkMissing(SocketException error) {
   final message = '${error.message} ${error.osError?.message ?? ''}'
       .toLowerCase();
   return message.contains('host lookup') ||

@@ -3,6 +3,7 @@ import 'package:drift/drift.dart';
 import '../../../../core/database/app_database.dart';
 import '../../../../core/database/sync_metadata_table.dart';
 import '../../../../core/domain/pokemon_id.dart';
+import '../../../../core/domain/sync_failure.dart';
 import '../../domain/catalog_snapshot.dart';
 import '../../domain/pokemon_summary.dart';
 import 'catalog_local_store.dart';
@@ -89,6 +90,20 @@ final class DriftCatalogLocalStore implements CatalogLocalStore {
         ]);
       });
     });
+  }
+
+  @override
+  Future<void> recordSyncFailure(SyncFailureKind kind) {
+    // Solo se escriben la clave y el estado: en conflicto, Drift actualiza
+    // únicamente esas columnas y conserva `last_success_at` y `next_offset`.
+    return _db
+        .into(_db.syncMetadataTable)
+        .insertOnConflictUpdate(
+          SyncMetadataTableCompanion.insert(
+            resourceKey: resourceKey,
+            status: SyncStatus.failed(kind.name),
+          ),
+        );
   }
 
   /// Se lee en una transacción para no mezclar dos estados de la base.
