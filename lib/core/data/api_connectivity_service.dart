@@ -55,6 +55,13 @@ final class ApiConnectivityService implements ConnectivityService {
     });
   }
 
+  /// Adelanta la comprobación cuando una descarga falla, sin esperar al próximo
+  /// sondeo. No cambia el estado por sí misma: decide la consulta de salud.
+  Future<void> recheck() async {
+    if (!_started || _disposed || !_networkAvailable) return;
+    await _check();
+  }
+
   void _start() {
     if (_started) return;
     _started = true;

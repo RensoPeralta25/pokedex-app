@@ -14,6 +14,7 @@ void main() {
   late ObservableCatalogRepository repository;
   late DateTime now;
   late List<int> offsets;
+  late List<SyncFailureKind> reported;
   late Map<String, dynamic> Function(int offset) response;
 
   setUp(() {
@@ -21,6 +22,7 @@ void main() {
     addTearDown(local.dispose);
     now = DateTime.utc(2026, 11, 12, 18);
     offsets = [];
+    reported = [];
     response = (offset) => _response([_row(offset + 1)]);
     repository = ObservableCatalogRepository(
       local: local,
@@ -31,6 +33,7 @@ void main() {
           return response(offset);
         },
       ),
+      onFailure: (failure) => reported.add(failure.kind),
       now: () => now,
     );
   });
@@ -130,6 +133,7 @@ void main() {
       SyncFailureKind.timeout,
       SyncFailureKind.partialResponse,
     ]);
+    expect(reported, local.recordedFailures);
   });
 
   test(

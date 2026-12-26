@@ -19,6 +19,7 @@ final class ObservableCatalogRepository implements CatalogRepository {
     required this.local,
     this.activity,
     this.images,
+    this.onFailure,
     DateTime Function()? now,
   }) : _now = now ?? DateTime.now;
 
@@ -26,6 +27,10 @@ final class ObservableCatalogRepository implements CatalogRepository {
   final CatalogLocalStore local;
   final SyncActivityTracker? activity;
   final CatalogImagePrefetcher? images;
+
+  /// Avisa de cada fallo ya traducido; se usa para volver a comprobar la
+  /// disponibilidad del servicio.
+  final void Function(SyncFailure failure)? onFailure;
   final DateTime Function() _now;
   Future<void> _pending = Future.value();
 
@@ -55,6 +60,7 @@ final class ObservableCatalogRepository implements CatalogRepository {
       } catch (error, stackTrace) {
         final failure = toSyncFailure(error);
         await _recordFailure(failure.kind);
+        onFailure?.call(failure);
         Error.throwWithStackTrace(failure, stackTrace);
       }
     }

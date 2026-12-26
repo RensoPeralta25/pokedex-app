@@ -56,6 +56,30 @@ void main() {
     },
   );
 
+  test('recheck adelanta la comprobación tras un fallo de descarga', () async {
+    service = create(initialNetwork: true);
+    listen();
+    await settle();
+    expect(service.current, ConnectivityStatus.online);
+
+    results.addAll([
+      ConnectivityStatus.serviceUnavailable,
+      ConnectivityStatus.serviceUnavailable,
+    ]);
+    await service.recheck();
+    await settle();
+    expect(service.current, ConnectivityStatus.serviceUnavailable);
+  });
+
+  test('recheck sin red no consulta el servicio', () async {
+    service = create(initialNetwork: false);
+    listen();
+    await settle();
+    await service.recheck();
+    expect(checks, 0);
+    expect(service.current, ConnectivityStatus.offline);
+  });
+
   test('sin red pasa a offline sin consultar GraphQL', () async {
     service = create(initialNetwork: false);
     listen();
