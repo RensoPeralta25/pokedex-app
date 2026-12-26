@@ -50,6 +50,7 @@ class _AppShellState extends State<AppShell> {
           repository: widget.dependencies.catalog,
           connectivity: widget.dependencies.connectivity,
           sync: widget.dependencies.catalogSync,
+          preferences: widget.dependencies.exploration,
         ),
         FavoritesPage(repository: widget.dependencies.favorites),
         const TriviaPage(),

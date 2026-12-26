@@ -10,6 +10,7 @@ import '../domain/catalog_repository.dart';
 import '../domain/catalog_snapshot.dart';
 import '../domain/catalog_sync.dart';
 import '../domain/catalog_sync_trigger.dart';
+import '../domain/exploration_preferences.dart';
 import '../domain/pokemon_summary.dart';
 import 'catalog_filter_sheet.dart';
 import 'catalog_search_header.dart';
@@ -21,6 +22,7 @@ class CatalogPage extends StatefulWidget {
     required this.repository,
     this.connectivity,
     this.sync,
+    this.preferences,
   });
 
   final CatalogRepository repository;
@@ -30,6 +32,9 @@ class CatalogPage extends StatefulWidget {
   /// Cuando se recibe, decide si cada solicitud procede y evita descargas
   /// duplicadas. Sin él la pantalla se actualiza por su cuenta.
   final CatalogSync? sync;
+
+  /// Restaura la última búsqueda al abrir y guarda cada cambio.
+  final ExplorationPreferences? preferences;
 
   @override
   State<CatalogPage> createState() => _CatalogPageState();
@@ -67,8 +72,20 @@ class _CatalogPageState extends State<CatalogPage> {
   @override
   void initState() {
     super.initState();
-    _watchCatalog(refreshOnFirstRead: true);
     _listenConnectivity();
+    _start();
+  }
+
+  /// Lee la búsqueda guardada antes de consultar, para no mostrar un instante
+  /// el catálogo sin filtrar.
+  Future<void> _start() async {
+    if (widget.preferences case final preferences?) {
+      final saved = await preferences.load();
+      if (!mounted) return;
+      _query = saved;
+      _searchController.text = saved.search;
+    }
+    _watchCatalog(refreshOnFirstRead: true);
   }
 
   @override
@@ -154,6 +171,8 @@ class _CatalogPageState extends State<CatalogPage> {
     if (!mounted || query == _query) return;
     setState(() => _query = query);
     _watchCatalog();
+    // Si no se puede guardar, la búsqueda actual sigue funcionando.
+    unawaited(widget.preferences?.save(query).catchError((Object _) {}));
   }
 
   void _resetQuery() {

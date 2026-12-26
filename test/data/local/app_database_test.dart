@@ -27,6 +27,7 @@ void main() {
         'pokemon_types',
         'favorites',
         'sync_metadata',
+        'preferences',
         'idx_pokemon_order',
         'idx_pokemon_name',
         'idx_pokemon_types_type',

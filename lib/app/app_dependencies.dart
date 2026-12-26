@@ -4,11 +4,14 @@ import 'package:drift_flutter/drift_flutter.dart';
 
 import '../core/data/api_connectivity_service.dart';
 import '../core/data/demo_connectivity_service.dart';
+import '../core/data/drift_preferences_store.dart';
+import '../core/data/memory_preferences_store.dart';
 import '../core/data/poke_api_endpoint.dart';
 import '../core/data/pokedex_image_cache.dart';
 import '../core/data/sync_activity_tracker.dart';
 import '../core/database/app_database.dart';
 import '../core/domain/connectivity_service.dart';
+import '../core/domain/preferences_store.dart';
 import '../core/domain/sync_activity_monitor.dart';
 import '../features/catalog/data/catalog_image_prefetcher.dart';
 import '../features/catalog/data/catalog_sync_coordinator.dart';
@@ -17,7 +20,9 @@ import '../features/catalog/data/local/drift_catalog_local_store.dart';
 import '../features/catalog/data/observable_catalog_repository.dart';
 import '../features/catalog/data/remote/poke_api_catalog_source.dart';
 import '../features/catalog/data/remote/poke_api_graphql_client.dart';
+import '../features/catalog/data/stored_exploration_preferences.dart';
 import '../features/catalog/domain/catalog_repository.dart';
+import '../features/catalog/domain/exploration_preferences.dart';
 import '../features/favorites/data/demo_favorites_repository.dart';
 import '../features/favorites/data/local/drift_favorites_repository.dart';
 import '../features/favorites/domain/favorites_repository.dart';
@@ -29,8 +34,10 @@ final class AppDependencies {
     required this.favorites,
     required this.connectivity,
     SyncActivityMonitor? syncActivity,
+    PreferencesStore? preferences,
     CatalogSyncCoordinator? catalogSync,
-  }) : syncActivity = syncActivity ?? SyncActivityTracker() {
+  }) : syncActivity = syncActivity ?? SyncActivityTracker(),
+       preferences = preferences ?? MemoryPreferencesStore() {
     // Se arma aquí y no en la lista de inicializadores porque necesita el
     // catálogo y la conectividad ya asignados.
     this.catalogSync =
@@ -57,6 +64,7 @@ final class AppDependencies {
       favorites: DriftFavoritesRepository(database),
       connectivity: connectivity,
       syncActivity: syncActivity,
+      preferences: DriftPreferencesStore(database),
       catalogSync: CatalogSyncCoordinator(
         repository: catalog,
         connectivity: connectivity,
@@ -74,6 +82,12 @@ final class AppDependencies {
   final FavoritesRepository favorites;
   final ConnectivityService connectivity;
   final SyncActivityMonitor syncActivity;
+  final PreferencesStore preferences;
+
+  /// Búsqueda, filtros y orden del catálogo entre sesiones.
+  late final ExplorationPreferences exploration = StoredExplorationPreferences(
+    preferences,
+  );
 
   /// Dueño de la política de sincronización del catálogo. Hay que llamar a
   /// [CatalogSyncCoordinator.start] para activar los disparadores automáticos.
