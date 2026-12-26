@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
+import '../features/catalog/domain/catalog_sync_trigger.dart';
 import '../features/catalog/presentation/catalog_page.dart';
 import '../features/favorites/presentation/favorites_page.dart';
 import '../features/trivia/presentation/trivia_page.dart';
@@ -16,6 +19,27 @@ class AppShell extends StatefulWidget {
 
 class _AppShellState extends State<AppShell> {
   int _selectedIndex = 0;
+  late final AppLifecycleListener _lifecycle;
+
+  @override
+  void initState() {
+    super.initState();
+    // El temporizador periódico no avanza mientras el sistema suspende la
+    // aplicación: al volver al primer plano se revisa la vigencia del catálogo.
+    _lifecycle = AppLifecycleListener(
+      onResume: () => unawaited(
+        widget.dependencies.catalogSync.requestQuietly(
+          CatalogSyncTrigger.appResumed,
+        ),
+      ),
+    );
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -25,6 +49,7 @@ class _AppShellState extends State<AppShell> {
         CatalogPage(
           repository: widget.dependencies.catalog,
           connectivity: widget.dependencies.connectivity,
+          sync: widget.dependencies.catalogSync,
         ),
         FavoritesPage(repository: widget.dependencies.favorites),
         const TriviaPage(),

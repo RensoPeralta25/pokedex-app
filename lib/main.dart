@@ -4,5 +4,9 @@ import 'app/app_dependencies.dart';
 import 'app/pokedex_app.dart';
 
 void main() {
-  runApp(PokedexApp(dependencies: AppDependencies.production()));
+  final dependencies = AppDependencies.production();
+  // Arranca los disparadores automáticos antes de la primera pantalla: la
+  // descarga inicial no espera a que el catálogo se construya.
+  dependencies.catalogSync.start();
+  runApp(PokedexApp(dependencies: dependencies));
 }

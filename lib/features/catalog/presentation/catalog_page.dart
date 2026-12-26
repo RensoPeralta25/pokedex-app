@@ -6,15 +6,26 @@ import '../../../core/domain/connectivity_service.dart';
 import '../../pokemon_detail/presentation/pokemon_detail_page.dart';
 import '../domain/catalog_repository.dart';
 import '../domain/catalog_snapshot.dart';
+import '../domain/catalog_sync.dart';
+import '../domain/catalog_sync_trigger.dart';
 import '../domain/pokemon_summary.dart';
 import 'pokemon_catalog_card.dart';
 
 class CatalogPage extends StatefulWidget {
-  const CatalogPage({super.key, required this.repository, this.connectivity});
+  const CatalogPage({
+    super.key,
+    required this.repository,
+    this.connectivity,
+    this.sync,
+  });
 
   final CatalogRepository repository;
 
   final ConnectivityService? connectivity;
+
+  /// Cuando se recibe, decide si cada solicitud procede y evita descargas
+  /// duplicadas. Sin él la pantalla se actualiza por su cuenta.
+  final CatalogSync? sync;
 
   @override
   State<CatalogPage> createState() => _CatalogPageState();
@@ -56,7 +67,7 @@ class _CatalogPageState extends State<CatalogPage> {
       previous = status;
       if (reconnected && mounted) {
         setState(() => _imageGeneration++);
-        _refresh();
+        _refresh(trigger: CatalogSyncTrigger.reconnect);
       }
     });
   }
@@ -83,7 +94,7 @@ class _CatalogPageState extends State<CatalogPage> {
         refreshScheduled = true;
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted && version == _repositoryVersion) {
-            _refresh();
+            _refresh(trigger: CatalogSyncTrigger.appStart);
           }
         });
       }
@@ -91,9 +102,13 @@ class _CatalogPageState extends State<CatalogPage> {
     });
   }
 
-  Future<void> _refresh({bool resubscribe = false}) async {
+  Future<void> _refresh({
+    bool resubscribe = false,
+    CatalogSyncTrigger trigger = CatalogSyncTrigger.manual,
+  }) async {
     if (_refreshing || _loadingNextPage) return;
     final repository = widget.repository;
+    final coordinator = widget.sync;
     final version = _repositoryVersion;
     setState(() {
       _refreshing = true;
@@ -101,7 +116,11 @@ class _CatalogPageState extends State<CatalogPage> {
     });
 
     try {
-      await repository.refresh();
+      // Sin coordinador la pantalla pide la actualización directamente: así
+      // sigue siendo utilizable de forma aislada.
+      await (coordinator == null
+          ? repository.refresh()
+          : coordinator.request(trigger));
       if (!mounted || version != _repositoryVersion) return;
       setState(() {
         // Recover even if the stream that reported a read error has closed.
@@ -140,6 +159,12 @@ class _CatalogPageState extends State<CatalogPage> {
   }
 
   void _openDetail(PokemonSummary pokemon) {
+    // Abrir el detalle revisa la vigencia del catálogo, sin bloquear la
+    // navegación ni mostrar progreso sobre la lista.
+    final coordinator = widget.sync;
+    if (coordinator != null) {
+      unawaited(coordinator.requestQuietly(CatalogSyncTrigger.detailOpened));
+    }
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => PokemonDetailPage(pokemon: pokemon),
@@ -198,6 +223,9 @@ class _CatalogPageState extends State<CatalogPage> {
 
               final grid = GridView.builder(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
+                // El gesto de arrastre debe existir aunque las tarjetas
+                // quepan en pantalla.
+                physics: const AlwaysScrollableScrollPhysics(),
                 itemCount: items.length,
                 gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                   crossAxisCount: columns,
@@ -218,7 +246,11 @@ class _CatalogPageState extends State<CatalogPage> {
 
               return Column(
                 children: [
-                  Expanded(child: grid),
+                  Expanded(
+                    // Actualización manual: arrastrar hacia abajo sobre la
+                    // cuadrícula pide la sincronización en cualquier momento.
+                    child: RefreshIndicator(onRefresh: _refresh, child: grid),
+                  ),
                   if (_refreshing)
                     const LinearProgressIndicator(
                       semanticsLabel: 'Actualizando catálogo',

@@ -178,12 +178,29 @@ la entrega final.
 
 ## Sincronización
 
-| Evento | Qué hace |
-|---|---|
-| Abrir la pantalla del catálogo | `refresh()`: descarga la página 1 y reinicia el desplazamiento |
-| «Cargar más» | `loadNextPage()`: descarga la página indicada por `next_offset` |
-| «Reintentar» / «Reintentar actualización» | `refresh()` |
-| Pasar de «Sin conexión» o «Servicio no disponible» a «En línea» | `refresh()` automático (PA-07) y reintento de imágenes |
+[`CatalogSyncCoordinator`](lib/features/catalog/data/catalog_sync_coordinator.dart)
+decide **cuándo** se actualiza el catálogo; `refresh()` del repositorio resuelve
+**cómo**. La pantalla pide la actualización a través del contrato de dominio
+`CatalogSync` e indica solo el motivo. Detalle y alternativas en
+[ADR-0003](docs/adr/0003-sincronizacion-del-catalogo.md).
+
+| Evento | Motivo | ¿Descarga? |
+|---|---|---|
+| Arrancar la aplicación | `appStart` | Si los datos tienen 15 min o más, o no hay datos |
+| Pasar de «Sin conexión» o «Servicio no disponible» a «En línea» | `reconnect` | Siempre (PA-07); también reintenta imágenes |
+| Cada 15 min con la app en primer plano | `periodic` | Solo con el servicio en línea y datos de 15 min o más |
+| Volver del segundo plano | `appResumed` | Si los datos tienen 15 min o más |
+| Abrir el detalle de un Pokémon | `detailOpened` | Si los datos tienen 15 min o más; sin bloquear la navegación |
+| Arrastrar el catálogo hacia abajo, «Reintentar» / «Reintentar actualización» | `manual` | Siempre, incluso sin conexión (el usuario ve el error) |
+| «Cargar más» | — | `loadNextPage()`: descarga la página indicada por `next_offset` |
+
+- **Vigencia (PS-03): 15 minutos**, medida contra
+  `sync_metadata.last_success_at`, así que se conserva al cerrar la app.
+- **Carga inicial y bajo demanda (PS-02):** la primera ejecución descarga una
+  página de 20 Pokémon; las siguientes llegan con «Cargar más» y las imágenes se
+  precargan en segundo plano.
+- **Sin sincronizaciones duplicadas por recurso (RNF-RES-03).** Las peticiones
+  que coinciden con una descarga en curso la comparten en lugar de iniciar otra.
 
 - **Sin solicitudes concurrentes (RNF-RES-03).** `ObservableCatalogRepository`
   serializa `refresh()` y `loadNextPage()` en una cola: cada operación lee el
@@ -355,6 +372,7 @@ Estado actual: análisis sin problemas y **59 pruebas** en verde.
 | Base local | [app_database_test.dart](test/data/local/app_database_test.dart), [drift_catalog_local_store_test.dart](test/data/local/drift_catalog_local_store_test.dart) (sin duplicados, reversión), [drift_favorites_repository_test.dart](test/data/local/drift_favorites_repository_test.dart), [database_persistence_test.dart](test/data/local/database_persistence_test.dart) (reapertura), [migration_test.dart](test/drift/app_database/migration_test.dart) |
 | Conectividad | [api_connectivity_service_test.dart](test/core/api_connectivity_service_test.dart), [graphql_health_check_test.dart](test/core/graphql_health_check_test.dart), [sync_activity_tracker_test.dart](test/core/sync_activity_tracker_test.dart), [connectivity_indicator_test.dart](test/app/connectivity_indicator_test.dart) |
 | Pantalla del catálogo e imágenes | [catalog_page_test.dart](test/catalog_page_test.dart), [catalog_image_prefetcher_test.dart](test/catalog_image_prefetcher_test.dart) |
+| Política de sincronización | [catalog_sync_coordinator_test.dart](test/catalog_sync_coordinator_test.dart) (vigencia, reconexión, periódica, sin conexión, peticiones simultáneas, fallos) |
 
 **Pruebas manuales en dispositivo (Samsung Galaxy A34, Android 14)**
 
@@ -392,6 +410,7 @@ Estado actual: análisis sin problemas y **59 pruebas** en verde.
 |---|---|
 | [ADR-0001](docs/adr/0001-persistencia-drift.md) | SQLite con Drift como persistencia local |
 | [ADR-0002](docs/adr/0002-disponibilidad-graphql.md) | Detectar la disponibilidad real con una consulta GraphQL |
+| [ADR-0003](docs/adr/0003-sincronizacion-del-catalogo.md) | Coordinar en un solo lugar cuándo se sincroniza el catálogo |
 
 ## Uso de herramientas de IA
 
@@ -413,3 +432,4 @@ reconocer y evitar malas prácticas en el código. También la utilizamos para l
 | KAN-13 / PKD-07 | Monitor de disponibilidad real, indicador global y actualización al reconectar |
 | KAN-14 / PKD-08 | Caché de imágenes en disco y precarga para uso sin conexión |
 | KAN-15 / PKD-09 | Esta documentación y los ADR |
+| KAN-17 / PKD-11 | Coordinador de sincronización: arranque, reconexión, revisión periódica, regreso del segundo plano, apertura del detalle y actualización manual (arrastrar hacia abajo); vigencia de 15 min y peticiones simultáneas unidas |
