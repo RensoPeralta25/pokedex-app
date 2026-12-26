@@ -23,6 +23,7 @@ class CatalogPage extends StatefulWidget {
     this.connectivity,
     this.sync,
     this.preferences,
+    this.actions = const [],
   });
 
   final CatalogRepository repository;
@@ -35,6 +36,9 @@ class CatalogPage extends StatefulWidget {
 
   /// Restaura la última búsqueda al abrir y guarda cada cambio.
   final ExplorationPreferences? preferences;
+
+  /// Acciones de la aplicación para la barra superior, ajenas al catálogo.
+  final List<Widget> actions;
 
   @override
   State<CatalogPage> createState() => _CatalogPageState();
@@ -282,7 +286,7 @@ class _CatalogPageState extends State<CatalogPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Pokédex')),
+    appBar: AppBar(title: const Text('Pokédex'), actions: widget.actions),
     body: SafeArea(top: false, bottom: false, child: _buildBody()),
   );
 

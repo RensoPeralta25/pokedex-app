@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../features/catalog/domain/catalog_sync_trigger.dart';
 import '../features/catalog/presentation/catalog_page.dart';
 import '../features/favorites/presentation/favorites_page.dart';
+import '../features/settings/presentation/theme_menu_button.dart';
 import '../features/trivia/presentation/trivia_page.dart';
 import 'app_dependencies.dart';
 
@@ -53,6 +54,7 @@ class _AppShellState extends State<AppShell> {
           connectivity: widget.dependencies.connectivity,
           sync: widget.dependencies.catalogSync,
           preferences: widget.dependencies.exploration,
+          actions: [ThemeMenuButton(controller: widget.dependencies.theme)],
         ),
         FavoritesPage(repository: widget.dependencies.favorites),
         TriviaPage(

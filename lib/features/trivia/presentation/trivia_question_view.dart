@@ -190,6 +190,7 @@ class _OptionButton extends StatelessWidget {
       _ => null,
     };
     final colors = Theme.of(context).colorScheme;
+    final brightness = Theme.of(context).brightness;
     final highlighted = answered && (correct || chosen);
 
     return OutlinedButton.icon(
@@ -200,10 +201,14 @@ class _OptionButton extends StatelessWidget {
         minimumSize: const Size.fromHeight(48),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         disabledForegroundColor: highlighted
-            ? (correct ? successColors.foreground : colors.onErrorContainer)
+            ? (correct
+                  ? StatusColor.success.foreground(brightness)
+                  : colors.onErrorContainer)
             : colors.onSurfaceVariant,
         disabledBackgroundColor: highlighted
-            ? (correct ? successColors.background : colors.errorContainer)
+            ? (correct
+                  ? StatusColor.success.background(brightness)
+                  : colors.errorContainer)
             : null,
       ),
     );

@@ -26,6 +26,8 @@ import '../features/catalog/domain/exploration_preferences.dart';
 import '../features/favorites/data/demo_favorites_repository.dart';
 import '../features/favorites/data/local/drift_favorites_repository.dart';
 import '../features/favorites/domain/favorites_repository.dart';
+import '../features/settings/data/stored_theme_preference.dart';
+import '../features/settings/presentation/theme_controller.dart';
 import '../features/trivia/data/demo_trivia_progress_repository.dart';
 import '../features/trivia/data/local/drift_trivia_progress_repository.dart';
 import '../features/trivia/data/local_trivia_source.dart';
@@ -99,6 +101,11 @@ final class AppDependencies {
   final ConnectivityService connectivity;
   final SyncActivityMonitor syncActivity;
   final PreferencesStore preferences;
+
+  /// Tema activo. `main` llama a [ThemeController.restore] al arrancar.
+  late final ThemeController theme = ThemeController(
+    StoredThemePreference(preferences),
+  );
   final TriviaPokemonSource trivia;
   final TriviaProgressRepository triviaProgress;
 

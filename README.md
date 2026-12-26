@@ -465,19 +465,23 @@ ocuparon ~6 MB y se vieron sin conexión tras un cierre forzado (PA-10).
 
 ## Funcionalidades adicionales implementadas
 
-Además de lo mínimo pedido para el avance:
+Recomendadas u opcionales en el enunciado, o adicionales:
 
 - Indicador con los cuatro estados de la entrega final («Servicio no
   disponible» y «Sincronizando», no solo Online/Offline) y la hora de la
   última actualización.
 - Actualización automática del catálogo al recuperar la conexión (PA-07).
 - Precarga de imágenes para verlas sin conexión aunque nunca se hayan mostrado.
+- Temas claro y oscuro (RF-COM-06): siguen al sistema o se eligen desde el
+  catálogo, y la elección se conserva. Los colores de estado (indicador y
+  trivia) tienen versión para cada tema.
+- Filtro por generación con su región (RF-FIL-02) y descarga del catálogo
+  completo a pedido.
 - Cuadrícula responsiva de 1 a 4 columnas que se adapta al ancho y a la escala
   del texto.
 
-Las funcionalidades complementarias del enunciado (RF-COM: PokémonCard,
-animaciones Hero, temas, internacionalización, mapa, onboarding) son de la
-entrega final.
+Pendientes: Pokémon Card, animaciones Hero, internacionalización fuera de la
+trivia, mapa y onboarding.
 
 ## Pruebas y verificación
 
@@ -501,6 +505,7 @@ Estado actual: análisis sin problemas y **59 pruebas** en verde.
 | Búsqueda, filtros y orden | [catalog_query_test.dart](test/data/local/catalog_query_test.dart) (SQL e índices), [catalog_search_test.dart](test/catalog_search_test.dart) (pantalla) |
 | Preferencias de exploración | [exploration_preferences_test.dart](test/exploration_preferences_test.dart) |
 | Trivia | [trivia_game_test.dart](test/trivia/trivia_game_test.dart) (reglas), [local_trivia_source_test.dart](test/trivia/local_trivia_source_test.dart) (Pokémon jugables), [trivia_page_test.dart](test/trivia/trivia_page_test.dart) (partida completa, tiempo, idiomas), [drift_trivia_progress_test.dart](test/data/local/drift_trivia_progress_test.dart) (ranking y logros persistentes) |
+| Temas | [theme_test.dart](test/settings/theme_test.dart) |
 | Política de sincronización | [catalog_sync_coordinator_test.dart](test/catalog_sync_coordinator_test.dart) (vigencia, reconexión, periódica, sin conexión, peticiones simultáneas, fallos y reintentos con backoff) |
 | Errores y reintentos | [remote_failure_test.dart](test/core/remote_failure_test.dart) (clasificación de fallos), [retry_policy_test.dart](test/core/retry_policy_test.dart) (esperas y máximo de intentos) |
 
@@ -573,3 +578,4 @@ reconocer y evitar malas prácticas en el código. También la utilizamos para l
 | KAN-30 / PKD-24 | Reglas de la trivia sin widgets ni red: preguntas, tiempo, puntuación, final y mínimo de Pokémon para jugar |
 | KAN-31 / PKD-25 | Interfaz de la trivia en español e inglés: silueta, cuenta regresiva, respuesta única, pausa y mensaje de datos insuficientes |
 | KAN-32 / PKD-26 | Partidas, ranking y seis logros persistentes, separados del catálogo; esquema 4 |
+| KAN-35 / PKD-29 | Temas claro y oscuro con selección persistente |

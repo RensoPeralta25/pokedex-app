@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../core/domain/connectivity_service.dart';
 import '../core/domain/sync_activity_monitor.dart';
+import '../core/presentation/status_colors.dart';
 import '../features/catalog/domain/catalog_repository.dart';
 import '../features/catalog/domain/catalog_snapshot.dart';
 
@@ -153,17 +154,21 @@ enum DataOrigin {
 }
 
 enum IndicatorState {
-  checking('Verificando conexión…', Icons.wifi_find, _grey),
-  online('En línea', Icons.cloud_done_outlined, _green),
-  syncing('Sincronizando…', Icons.sync, _blue),
-  offline('Sin conexión', Icons.cloud_off_outlined, _grey),
-  serviceUnavailable('Servicio no disponible', Icons.warning_amber, _amber);
+  checking('Verificando conexión…', Icons.wifi_find, StatusColor.neutral),
+  online('En línea', Icons.cloud_done_outlined, StatusColor.success),
+  syncing('Sincronizando…', Icons.sync, StatusColor.progress),
+  offline('Sin conexión', Icons.cloud_off_outlined, StatusColor.neutral),
+  serviceUnavailable(
+    'Servicio no disponible',
+    Icons.warning_amber,
+    StatusColor.warning,
+  );
 
-  const IndicatorState(this.label, this.icon, this.colors);
+  const IndicatorState(this.label, this.icon, this.color);
 
   final String label;
   final IconData icon;
-  final ({Color background, Color foreground}) colors;
+  final StatusColor color;
 
   static IndicatorState from(
     ConnectivityStatus status,
@@ -176,11 +181,6 @@ enum IndicatorState {
       activity == SyncActivity.syncing ? syncing : online,
   };
 }
-
-const _grey = (background: Color(0xFFECEFF1), foreground: Color(0xFF37474F));
-const _green = (background: Color(0xFFE6F4EA), foreground: Color(0xFF1E5631));
-const _blue = (background: Color(0xFFE3F0FB), foreground: Color(0xFF0B4F8A));
-const _amber = (background: Color(0xFFFFF4E5), foreground: Color(0xFF7A4100));
 
 String dataOriginLabel(DataOrigin origin, DateTime? lastUpdated, DateTime now) {
   if (origin == DataOrigin.none || lastUpdated == null) {
@@ -208,19 +208,23 @@ class _IndicatorBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = state.colors;
-    final textTheme = Theme.of(context).textTheme;
+    final theme = Theme.of(context);
+    final textTheme = theme.textTheme;
+    final foreground = state.color.foreground(theme.brightness);
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.dark.copyWith(
-        statusBarColor: Colors.transparent,
-      ),
+      // Los iconos del sistema quedan sobre esta barra.
+      value:
+          (theme.brightness == Brightness.dark
+                  ? SystemUiOverlayStyle.light
+                  : SystemUiOverlayStyle.dark)
+              .copyWith(statusBarColor: Colors.transparent),
       child: Semantics(
         container: true,
         liveRegion: true,
         label: 'Estado de conexión: ${state.label}. $detail',
         child: ExcludeSemantics(
           child: Material(
-            color: colors.background,
+            color: state.color.background(theme.brightness),
             child: SafeArea(
               bottom: false,
               child: AnimatedSwitcher(
@@ -240,14 +244,10 @@ class _IndicatorBar extends StatelessWidget {
                                 padding: const EdgeInsets.all(2),
                                 child: CircularProgressIndicator(
                                   strokeWidth: 2,
-                                  color: colors.foreground,
+                                  color: foreground,
                                 ),
                               )
-                            : Icon(
-                                state.icon,
-                                size: 20,
-                                color: colors.foreground,
-                              ),
+                            : Icon(state.icon, size: 20, color: foreground),
                       ),
                       const SizedBox(width: 10),
                       Expanded(
@@ -257,14 +257,14 @@ class _IndicatorBar extends StatelessWidget {
                             Text(
                               state.label,
                               style: textTheme.labelLarge?.copyWith(
-                                color: colors.foreground,
+                                color: foreground,
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
                             Text(
                               detail,
                               style: textTheme.bodySmall?.copyWith(
-                                color: colors.foreground,
+                                color: foreground,
                               ),
                             ),
                           ],
