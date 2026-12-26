@@ -16,7 +16,9 @@ final class DemoValue<T> {
       onDone: listener.closeSync,
     );
     listener.add(_value);
-    listener.onCancel = subscription.cancel;
+    // Sin devolver el Future: `first` lo esperaría, y con el reloj simulado de
+    // las pruebas de widgets nunca se completa.
+    listener.onCancel = () => unawaited(subscription.cancel());
   });
 
   void update(T value) {

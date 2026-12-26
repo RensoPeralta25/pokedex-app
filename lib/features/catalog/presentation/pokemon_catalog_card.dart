@@ -1,27 +1,27 @@
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 
-import '../../../core/data/pokedex_image_cache.dart';
-
+import '../../../core/presentation/pokemon_image.dart';
 import '../domain/pokemon_summary.dart';
 import 'pokemon_labels.dart';
 
 class PokemonCatalogCard extends StatelessWidget {
-  PokemonCatalogCard({
+  const PokemonCatalogCard({
     super.key,
     required this.pokemon,
     required this.onTap,
     this.imageGeneration = 0,
-    BaseCacheManager? imageCache,
-  }) : imageCache = imageCache ?? PokedexImageCache.instance;
+    this.imageCache,
+  });
 
   final PokemonSummary pokemon;
   final VoidCallback onTap;
 
   /// Al cambiar, las imágenes que fallaron se vuelven a intentar.
   final int imageGeneration;
-  final BaseCacheManager imageCache;
+
+  /// Solo para pruebas; por defecto, la caché de la aplicación.
+  final BaseCacheManager? imageCache;
 
   @override
   Widget build(BuildContext context) {
@@ -51,7 +51,7 @@ class PokemonCatalogCard extends StatelessWidget {
                   height: 100,
                   child: Padding(
                     padding: const EdgeInsets.all(8),
-                    child: _PokemonImage(
+                    child: PokemonImage(
                       key: ValueKey(imageGeneration),
                       cacheManager: imageCache,
                       artworkUrl: pokemon.artworkUrl,
@@ -89,53 +89,6 @@ class PokemonCatalogCard extends StatelessWidget {
           ),
         ),
       ),
-    );
-  }
-}
-
-class _PokemonImage extends StatelessWidget {
-  const _PokemonImage({
-    super.key,
-    required this.cacheManager,
-    this.artworkUrl,
-    this.spriteUrl,
-  });
-
-  final BaseCacheManager cacheManager;
-  final Uri? artworkUrl;
-  final Uri? spriteUrl;
-
-  static const _placeholder = Icon(Icons.catching_pokemon, size: 32);
-
-  @override
-  Widget build(BuildContext context) {
-    final artwork = artworkUrl;
-    final sprite = spriteUrl;
-    if (artwork == null && sprite == null) return _placeholder;
-
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        // Se decodifica al tamaño del hueco, no al original (RNF-REN-04).
-        final width = constraints.maxWidth.isFinite
-            ? (constraints.maxWidth * MediaQuery.devicePixelRatioOf(context))
-                  .round()
-            : null;
-
-        Widget load(Uri url, {required Widget fallback}) => CachedNetworkImage(
-          imageUrl: url.toString(),
-          cacheManager: cacheManager,
-          memCacheWidth: width,
-          fit: BoxFit.contain,
-          fadeInDuration: const Duration(milliseconds: 150),
-          placeholder: (context, url) => _placeholder,
-          errorWidget: (context, url, error) => fallback,
-        );
-
-        final image = artwork != null && sprite != null && artwork != sprite
-            ? load(artwork, fallback: load(sprite, fallback: _placeholder))
-            : load(artwork ?? sprite!, fallback: _placeholder);
-        return ExcludeSemantics(child: image);
-      },
     );
   }
 }

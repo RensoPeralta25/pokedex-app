@@ -18,6 +18,8 @@ class AppShell extends StatefulWidget {
 }
 
 class _AppShellState extends State<AppShell> {
+  static const _triviaTab = 2;
+
   int _selectedIndex = 0;
   late final AppLifecycleListener _lifecycle;
 
@@ -53,7 +55,12 @@ class _AppShellState extends State<AppShell> {
           preferences: widget.dependencies.exploration,
         ),
         FavoritesPage(repository: widget.dependencies.favorites),
-        const TriviaPage(),
+        TriviaPage(
+          source: widget.dependencies.trivia,
+          preferences: widget.dependencies.preferences,
+          active: _selectedIndex == _triviaTab,
+          onOpenCatalog: () => setState(() => _selectedIndex = 0),
+        ),
       ],
     ),
     bottomNavigationBar: NavigationBar(
