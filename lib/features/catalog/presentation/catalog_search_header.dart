@@ -46,7 +46,9 @@ class CatalogSearchHeader extends StatelessWidget {
                 textInputAction: TextInputAction.search,
                 autocorrect: false,
                 decoration: InputDecoration(
-                  labelText: 'Buscar por nombre',
+                  // Corta a propósito: con texto al 200 % debe leerse entera.
+                  labelText: 'Buscar',
+                  hintText: 'Nombre',
                   prefixIcon: const Icon(Icons.search),
                   border: const OutlineInputBorder(),
                   suffixIcon: ValueListenableBuilder(

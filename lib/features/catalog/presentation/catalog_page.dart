@@ -330,6 +330,8 @@ class _CatalogPageState extends State<CatalogPage> {
                 physics: const AlwaysScrollableScrollPhysics(),
                 keyboardDismissBehavior:
                     ScrollViewKeyboardDismissBehavior.onDrag,
+                // Avisos y botones se desplazan con la lista: fijos, con texto
+                // al 200 % casi no dejarían ver las tarjetas (RNF-ACC-04).
                 slivers: [
                   SliverToBoxAdapter(
                     child: CatalogSearchHeader(
@@ -344,6 +346,17 @@ class _CatalogPageState extends State<CatalogPage> {
                       onDownloadAll: _busy ? null : _loadRemaining,
                     ),
                   ),
+                  if (_refreshFailed)
+                    SliverToBoxAdapter(
+                      child: _CatalogFooter(
+                        message: 'No se pudo actualizar el catálogo.',
+                        detail: _refreshFailureDetail,
+                        action: TextButton(
+                          onPressed: _busy ? null : _refresh,
+                          child: const Text('Reintentar actualización'),
+                        ),
+                      ),
+                    ),
                   if (catalog.items.isEmpty)
                     SliverFillRemaining(
                       hasScrollBody: false,
@@ -362,6 +375,8 @@ class _CatalogPageState extends State<CatalogPage> {
                     )
                   else
                     _buildGrid(context, catalog.items, constraints.maxWidth),
+                  if (_loadingNextPage || catalog.hasMore)
+                    SliverToBoxAdapter(child: _buildNextPage()),
                 ],
               ),
             ),
@@ -371,35 +386,26 @@ class _CatalogPageState extends State<CatalogPage> {
           const LinearProgressIndicator(
             semanticsLabel: 'Actualizando catálogo',
           ),
-        if (_refreshFailed)
-          _CatalogFooter(
-            message: 'No se pudo actualizar el catálogo.',
-            detail: _refreshFailureDetail,
-            action: TextButton(
-              onPressed: _busy ? null : _refresh,
-              child: const Text('Reintentar actualización'),
-            ),
-          ),
-        if (_loadingNextPage)
-          const _CatalogFooter(
-            action: CircularProgressIndicator(
-              semanticsLabel: 'Cargando más Pokémon',
-            ),
-          )
-        else if (catalog.hasMore)
-          _CatalogFooter(
-            message: _nextPageFailed
-                ? 'No se pudo cargar la siguiente página.'
-                : null,
-            detail: _nextPageFailed ? _nextPageFailureDetail : null,
-            action: FilledButton.tonal(
-              onPressed: _busy ? null : _loadNextPage,
-              child: Text(_nextPageFailed ? 'Reintentar página' : 'Cargar más'),
-            ),
-          ),
       ],
     );
   }
+
+  Widget _buildNextPage() => _loadingNextPage
+      ? const _CatalogFooter(
+          action: CircularProgressIndicator(
+            semanticsLabel: 'Cargando más Pokémon',
+          ),
+        )
+      : _CatalogFooter(
+          message: _nextPageFailed
+              ? 'No se pudo cargar la siguiente página.'
+              : null,
+          detail: _nextPageFailed ? _nextPageFailureDetail : null,
+          action: FilledButton.tonal(
+            onPressed: _busy ? null : _loadNextPage,
+            child: Text(_nextPageFailed ? 'Reintentar página' : 'Cargar más'),
+          ),
+        );
 
   Widget _buildGrid(
     BuildContext context,

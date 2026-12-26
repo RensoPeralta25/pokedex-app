@@ -31,61 +31,68 @@ class PokemonCatalogCard extends StatelessWidget {
         .map((type) => pokemonTypeNames[type] ?? type)
         .join(' · ');
 
-    return Card(
-      margin: EdgeInsets.zero,
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  color: theme.colorScheme.surfaceContainerHighest,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: SizedBox(
-                  width: double.infinity,
-                  height: 100,
-                  child: Padding(
-                    padding: const EdgeInsets.all(8),
-                    child: PokemonImage(
-                      key: ValueKey(imageGeneration),
-                      cacheManager: imageCache,
-                      artworkUrl: pokemon.artworkUrl,
-                      spriteUrl: pokemon.spriteUrl,
+    // Un solo elemento para el lector de pantalla: «#001, Bulbasaur, Planta ·
+    // Veneno, botón».
+    return MergeSemantics(
+      child: Semantics(
+        button: true,
+        child: Card(
+          margin: EdgeInsets.zero,
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: theme.colorScheme.surfaceContainerHighest,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: SizedBox(
+                      width: double.infinity,
+                      height: 100,
+                      child: Padding(
+                        padding: const EdgeInsets.all(8),
+                        child: PokemonImage(
+                          key: ValueKey(imageGeneration),
+                          cacheManager: imageCache,
+                          artworkUrl: pokemon.artworkUrl,
+                          spriteUrl: pokemon.spriteUrl,
+                        ),
+                      ),
                     ),
                   ),
-                ),
-              ),
-              const SizedBox(height: 10),
-              if (number != null)
-                Text(
-                  '#${number.toString().padLeft(3, '0')}',
-                  style: theme.textTheme.labelMedium?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
+                  const SizedBox(height: 10),
+                  if (number != null)
+                    Text(
+                      '#${number.toString().padLeft(3, '0')}',
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  Text(
+                    pokemon.name,
+                    style: theme.textTheme.titleMedium,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
                   ),
-                ),
-              Text(
-                pokemon.name,
-                style: theme.textTheme.titleMedium,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
+                  if (types.isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      types,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ],
               ),
-              if (types.isNotEmpty) ...[
-                const SizedBox(height: 4),
-                Text(
-                  types,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ],
-            ],
+            ),
           ),
         ),
       ),
